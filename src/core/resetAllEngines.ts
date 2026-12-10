@@ -17,6 +17,7 @@
 import { MicrobiologyEngine } from './MicrobiologyEngine';
 import { EndocrineEngine } from './EndocrineEngine';
 import { HematologyEngine } from './HematologyEngine';
+import { ObstetricEngine } from './ObstetricEngine';
 import { InfectoEngine } from './InfectoEngine';
 import { PathologyEngine } from './PathologyEngine';
 import { PharmacologyEngine } from './PharmacologyEngine';
@@ -41,6 +42,7 @@ export function resetAllEngines(): void {
   // explicitamente despues si necesita reproducibilidad — ver src/core/rng.ts.
   EndocrineEngine.getInstance().reset();
   HematologyEngine.getInstance().reset();
+  ObstetricEngine.getInstance().reset();
   resetRng();
   MicrobiologyEngine.getInstance().reset();
   InfectoEngine.getInstance().reset();

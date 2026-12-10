@@ -202,6 +202,18 @@ export interface Vitals {
   schistocytes: number;    // cruces 0-3 en el frotis — hemólisis mecánica
   uricAcidMgDl: number;    // mg/dL — ácido úrico (normal 3-7; lisis tumoral > 8)
   phosphateMgDl: number;   // mg/dL — fósforo (normal 2.5-4.5; lisis tumoral > 6)
+  // ─── Obstetricia (ObstetricEngine) ────────────────────────────────────────
+  /** Reflejos osteotendinosos: 0 abolidos, 2 normales, 4 clonus.
+   *  Existe para que la toxicidad por sulfato de magnesio sea OBSERVABLE antes
+   *  de ser letal. El simulador ya tenía el umbral de parada cardíaca por
+   *  Mg > 12 mg/dL, pero nada entre medias: el residente no tenía forma de
+   *  notar la arreflexia de los 9 mg/dL, que es justo la señal que manda
+   *  suspender la infusión. También sube con la preeclampsia (hiperreflexia e
+   *  hiperreflexia con clonus anteceden a la convulsión). */
+  reflexes: number;
+  /** AST, U/L. El hepatograma la derivaba de la presión arterial media, así
+   *  que el HELLP del catálogo —que declara AST 240— no podía informarla. */
+  astUl: number;
 }
 
 export type VentilatorMode = 'VC-AC' | 'PC-AC' | 'PSV' | 'SIMV' | 'CPAP';
@@ -442,6 +454,8 @@ const INITIAL_VITALS: Vitals = {
   schistocytes: 0,       // cruces en el frotis (ninguna)
   uricAcidMgDl: 4.8,     // mg/dL (normal)
   phosphateMgDl: 3.5,    // mg/dL (normal)
+  reflexes: 2,           // normales
+  astUl: 25,             // U/L (normal)
 };
 
 const BV_NORMAL = 5000;

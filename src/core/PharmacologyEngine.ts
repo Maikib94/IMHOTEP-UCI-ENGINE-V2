@@ -126,6 +126,8 @@ export const DRUG_MAX_DOSES: Record<DrugId, number> = {
   misoprostol_rectal: 1.0,  // mg total (1000 mcg)
   carbetocin_iv:      0.1,  // mg (100 mcg)
   magnesium_sulfate_iv: 3,  // g/h mantenimiento
+  labetalol_iv:       80,   // mg (bolo; 20-80 mg c/10 min, techo 300 mg)
+  hydralazine_iv:     20,   // mg (bolo; 5-10 mg c/20 min)
 };
 
 // ─── Cola de bolos lentos (Fase 3 v0.19) ─────────────────────────────────────

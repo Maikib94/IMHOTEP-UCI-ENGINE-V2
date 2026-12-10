@@ -72,6 +72,7 @@ const BASE = {
   haptoglobin: 110, // mg/dL
   uricAcid: 4.8,    // mg/dL
   phosphate: 3.5,   // mg/dL
+  ast: 25,          // U/L
   wbc: 7.5,         // K/µL
   neutFrac: 0.62,
 } as const;
@@ -190,6 +191,7 @@ export class HematologyEngine {
     let tSchisto     = 0;
     let tUricAcid    = BASE.uricAcid;
     let tPhosphate   = BASE.phosphate;
+    let tAst         = BASE.ast;
     let tWbc         = this.septicLeukopenia ? 2.4 : BASE.wbc + sepsisS * 17;
     let tNeutFrac    = BASE.neutFrac + sepsisS * 0.26;
 
@@ -304,6 +306,35 @@ export class HematologyEngine {
       }
       microthrombi += (consumption * 0.45 - microthrombi) * k(dtSeconds, 5400);
 
+    } else if (sub === 'hellp') {
+      // HELLP: microangiopatia del embarazo. Hemolisis, enzimas hepaticas
+      // elevadas y plaquetas bajas — el acronimo ES el cuadro. Comparte
+      // mecanismo con la PTT (lesion endotelial, consumo plaquetario) pero no
+      // su causa, y por eso NO responde al recambio plasmatico: lo que lo cura
+      // es el parto, que gobierna el dominio obstetrico. Aqui solo vive la
+      // sangre, y cede cuando aquel levanta la gestacion.
+      //
+      // Sibai AJOG 2004; ACOG 222 (2020).
+      const path2 = usePathologyStore.getState();
+      const obs = path2.obstetric;
+      // Tras el parto el consumo se apaga en horas; antes, no cede solo.
+      const postpartum = obs.delivered
+        ? clamp(0, 1, obs.timeSinceDeliveryS / (24 * 3600))
+        : 0;
+      const drive = hema.severity * (1 - postpartum);
+      consumption += (drive - consumption) * k(dtSeconds, 7200);
+
+      tPlatelets  = 230 - consumption * 185;          // hasta ~45 K/uL
+      tLdh        = 180 + consumption * 900;
+      tHapto      = 110 - consumption * 95;
+      tSchisto    = consumption > 0.45 ? 2 : consumption > 0.2 ? 1 : 0;
+      // Lo que lo separa de la CID, igual que en la PTT: la via de la fibrina
+      // esta intacta. Un HELLP con fibrinogeno bajo ya es una CID encima.
+      tFibrinogen = BASE.fibrinogen;
+      tInr        = BASE.inr + consumption * 0.2;
+      tDdimer     = 400 + consumption * 1500;
+      tAst        = 25 + consumption * 290;   // la 'EL' del acronimo
+
     } else if (sub === 'hit') {
       // El anticuerpo anti-PF4/heparina activa la plaqueta: se consume
       // formando trombos. Por eso el paciente con 50.000 plaquetas trombosa
@@ -409,6 +440,7 @@ export class HematologyEngine {
     const nextHapto = approach(v.haptoglobinMgDl, tHapto,      dtSeconds, TAU.hemolysis);
     const nextUric  = approach(v.uricAcidMgDl,    tUricAcid,   dtSeconds, TAU.metabolic);
     const nextPhos  = approach(v.phosphateMgDl,   tPhosphate,  dtSeconds, TAU.metabolic);
+    const nextAst   = approach(v.astUl,           tAst,        dtSeconds, TAU.hemolysis);
     const nextWbc   = approach(v.wbcK,            tWbc,        dtSeconds, TAU.wbc);
     // Los esquistocitos son una lectura morfologica discreta: aparecen y
     // desaparecen con retraso respecto a la LDH, no de un tick al siguiente.
@@ -450,6 +482,7 @@ export class HematologyEngine {
       schistocytes:    clamp(0, 3, nextSchis),
       uricAcidMgDl:    clamp(0.5, 40, nextUric),
       phosphateMgDl:   clamp(0.5, 18, nextPhos),
+      astUl:           clamp(5, 3000, nextAst),
       wbcK:            clamp(0.1, 80, nextWbc),
       ancK:            nextAnc,
       kPlasma:         clamp(1.5, 9.0, v.kPlasma    + dK),

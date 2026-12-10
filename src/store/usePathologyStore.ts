@@ -32,7 +32,7 @@ export type PathologyDomain =
   | 'sepsis' | 'ards' | 'hemorrhagicShock'
   | 'neuroCritical' | 'polytrauma' | 'burn'
   | 'asthma' | 'copd' | 'cardio' | 'pneumonia' | 'endocrine'
-  | 'hematologic';
+  | 'hematologic' | 'obstetric';
 
 /** Categoría clínica del caso — gate de visibilidad PIC + sidebar Fase 6.
  *  Robba C et al., Lancet Neurol 2021 (SYNAPSE-ICU): monitoreo PIC selectivo. */
@@ -153,7 +153,8 @@ export type HematologicSubtype =
   | 'lisis_tumoral'        // sindrome de lisis tumoral
   | 'hit'                  // trombocitopenia inducida por heparina tipo II
   | 'neutropenia_febril'   // neutropenia febril post-quimioterapia
-  | 'sobreanticoagulacion';// INR critico con sangrado (antagonistas de vitamina K)
+  | 'sobreanticoagulacion' // INR critico con sangrado (antagonistas de vitamina K)
+  | 'hellp';               // microangiopatia del embarazo (hemolisis, enzimas, plaquetas)
 
 export interface HematologicState extends GenericPathologyState {
   subtype: HematologicSubtype | null;
@@ -177,6 +178,52 @@ export interface HematologicState extends GenericPathologyState {
   plasmaExchangeSessions: number;
   /** Recambio plasmatico en curso. */
   plasmaExchangeActive: boolean;
+}
+
+/** Emergencias obstetricas.
+ *
+ *  El dominio existe por una razon que el catalogo llevaba tiempo delatando:
+ *  sus tres escenarios se declaraban 'sepsis' o 'neuroCritical' con subtipo
+ *  nulo, de modo que ni el sulfato de magnesio ni los uterotonicos hacian
+ *  nada. Las lecciones que debe poder enseñar son cuatro:
+ *
+ *    1. El sulfato de magnesio es ANTICONVULSIVANTE, no antihipertensivo.
+ *       Darlo y ver que la presion no baja es el error clasico; hace falta
+ *       labetalol o hidralazina.
+ *    2. En la hemorragia postparto por atonia, lo que para el sangrado es
+ *       recuperar el TONO UTERINO. Transfundir sin uterotonicos repone lo que
+ *       se sigue perdiendo.
+ *    3. La ergonovina esta contraindicada en hipertension: en una preeclampsia
+ *       que sangra, el reflejo del bundle de HPP es una trampa.
+ *    4. El parto es el unico tratamiento definitivo de la preeclampsia.
+ *
+ *  El HELLP NO vive aqui: es una microangiopatia, y su cuadro hematico lo
+ *  lleva el dominio hematologico con su propio subtipo. Aqui queda la parte
+ *  del embarazo — hipertension, riesgo convulsivo y parto. */
+export type ObstetricSubtype =
+  | 'preeclampsia_severa'
+  | 'eclampsia'
+  | 'hpp_atonia'
+  | 'embolia_liquido_amniotico';
+
+export interface ObstetricState extends GenericPathologyState {
+  subtype: ObstetricSubtype | null;
+  /** Semanas de gestacion. Decide si el parto es una opcion inmediata. */
+  gestationalWeeks: number;
+  /** Tono uterino, 0 (atonia completa) a 1 (contraido). Gobierna el sangrado
+   *  en la hemorragia postparto: es lo que los uterotonicos recuperan. */
+  uterineTone: number;
+  /** Riesgo convulsivo instantaneo, 0-1. Sube con la presion y la severidad;
+   *  el magnesio en rango terapeutico lo suprime. */
+  seizureRisk: number;
+  /** Convulsiones ocurridas. La eclampsia se define por la primera. */
+  seizureCount: number;
+  /** Segundos desde la ultima convulsion; gobierna el estado postictal. */
+  timeSinceSeizureS: number;
+  /** Parto realizado — unico tratamiento definitivo de la preeclampsia. */
+  delivered: boolean;
+  /** Segundos desde el parto: la preeclampsia cede en horas, no al instante. */
+  timeSinceDeliveryS: number;
 }
 
 export interface AsthmaState  extends GenericPathologyState { subtype: AsthmaSubtype  | null; }
@@ -236,6 +283,11 @@ const INITIAL_NEURO: NeuroCriticalState       = { isActive: false, severity: 0, 
 const INITIAL_POLYTRAUMA: PolytraumaState     = { isActive: false, severity: 0, subtype: null, tceScore: 0, thoracicScore: 0, abdominalScore: 0 };
 const INITIAL_BURN: BurnState                 = { isActive: false, severity: 0, subtype: null, tbsaPercent: 0, airwayBurn: false, parklandDeliveredMl: 0 };
 const INITIAL_ENDOCRINE: EndocrineState       = { isActive: false, severity: 0, subtype: null, thyroidLoad: 0 };
+const INITIAL_OBSTETRIC: ObstetricState        = {
+  isActive: false, severity: 0, subtype: null,
+  gestationalWeeks: 0, uterineTone: 1, seizureRisk: 0, seizureCount: 0,
+  timeSinceSeizureS: 1e9, delivered: false, timeSinceDeliveryS: 0,
+};
 const INITIAL_HEMATOLOGIC: HematologicState   = {
   isActive: false, severity: 0, subtype: null,
   adamts13Pct: 100, inhibitorTiter: 0, microthrombosis: 0, consumption: 0,
@@ -259,6 +311,7 @@ interface PathologyState {
   burn: BurnState;
   endocrine: EndocrineState;
   hematologic: HematologicState;
+  obstetric: ObstetricState;
   asthma: AsthmaState;
   copd: CopdState;
   cardio: CardioState;
@@ -304,6 +357,10 @@ interface PathologyState {
   patchHematologic: (p: Partial<HematologicState>) => void;
   /** Conecta o desconecta el recambio plasmatico (plasmaferesis). */
   setPlasmaExchange: (on: boolean) => void;
+  /** Fusiona estado obstetrico (ObstetricEngine cada tick). */
+  patchObstetric: (p: Partial<ObstetricState>) => void;
+  /** Finaliza la gestacion — tratamiento definitivo de la preeclampsia. */
+  performDelivery: () => void;
   setBurnTbsa: (pct: number) => void;
   setBurnAirway: (v: boolean) => void;
   addParklandDelivered: (ml: number) => void;
@@ -331,6 +388,7 @@ export const usePathologyStore = create<PathologyState>((set) => ({
   burn: { ...INITIAL_BURN },
   endocrine: { ...INITIAL_ENDOCRINE },
   hematologic: { ...INITIAL_HEMATOLOGIC },
+  obstetric: { ...INITIAL_OBSTETRIC },
   asthma: { ...INITIAL_ASTHMA },
   copd: { ...INITIAL_COPD },
   cardio: { ...INITIAL_CARDIO },
@@ -509,13 +567,27 @@ export const usePathologyStore = create<PathologyState>((set) => ({
           inhibitorTiter: subtype === 'ptt' ? sev : 0,
           // La CID arranca con la hemostasia ya consumida: el paciente no
           // llega al inicio del proceso, llega con el score ISTH hecho.
-          consumption:    subtype === 'cid' ? sev : 0,
           // La HIT tipo II necesita sensibilizacion previa: el caso empieza en
           // el dia 7 de heparina —centro de la ventana del dia 5 al 10— que es
           // cuando el nadir plaquetario ya esta hecho. Empezar el dia 5, en el
           // borde, dejaba al paciente a media sensibilizacion y con 180.000
           // plaquetas: un caso de HIT sin HIT.
           heparinExposureH: subtype === 'hit' ? 168 : 0,
+          // El HELLP llega con el consumo ya hecho, como la CID.
+          consumption: subtype === 'cid' || subtype === 'hellp' ? sev : 0,
+        } };
+        case 'obstetric':     return { obstetric: {
+          ...INITIAL_OBSTETRIC, isActive: true, severity: sev,
+          subtype: subtype as ObstetricSubtype,
+          // La atonia es, por definicion, un utero que no se contrae: el tono
+          // de partida es el complemento de la severidad, y recuperarlo es lo
+          // que para la hemorragia.
+          uterineTone: subtype === 'hpp_atonia' ? Math.max(0.05, 1 - sev) : 1,
+          // La eclampsia se define por haber convulsionado ya.
+          seizureCount:      subtype === 'eclampsia' ? 1 : 0,
+          timeSinceSeizureS: subtype === 'eclampsia' ? 0 : 1e9,
+          // La hemorragia postparto es, por definicion, posparto.
+          delivered:         subtype === 'hpp_atonia',
         } };
         default:              return {};
       }
@@ -540,6 +612,7 @@ export const usePathologyStore = create<PathologyState>((set) => ({
         case 'pneumonia':     return { pneumonia: { ...INITIAL_PNEUMONIA } };
         case 'endocrine':     return { endocrine: { ...INITIAL_ENDOCRINE } };
         case 'hematologic':   return { hematologic: { ...INITIAL_HEMATOLOGIC } };
+        case 'obstetric':     return { obstetric: { ...INITIAL_OBSTETRIC } };
         default:              return {};
       }
     });
@@ -553,6 +626,12 @@ export const usePathologyStore = create<PathologyState>((set) => ({
 
   setPlasmaExchange: (on) => set(s => ({
     hematologic: { ...s.hematologic, plasmaExchangeActive: on },
+  })),
+
+  patchObstetric: (p) => set(s => ({ obstetric: { ...s.obstetric, ...p } })),
+
+  performDelivery: () => set(s => ({
+    obstetric: { ...s.obstetric, delivered: true, timeSinceDeliveryS: 0 },
   })),
 
   // ── Burn extras ───────────────────────────────────────────────────────────
@@ -593,6 +672,7 @@ export const usePathologyStore = create<PathologyState>((set) => ({
       // frecuencia y temperatura en el caso siguiente.
       endocrine: { ...INITIAL_ENDOCRINE },
       hematologic: { ...INITIAL_HEMATOLOGIC },
+      obstetric: { ...INITIAL_OBSTETRIC },
       asthma: { ...INITIAL_ASTHMA },
       copd: { ...INITIAL_COPD },
       cardio: { ...INITIAL_CARDIO },

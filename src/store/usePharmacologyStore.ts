@@ -64,7 +64,9 @@ export type DrugId =
   | 'methylergonovine_im'
   | 'misoprostol_rectal'
   | 'carbetocin_iv'
-  | 'magnesium_sulfate_iv';
+  | 'magnesium_sulfate_iv'
+  | 'labetalol_iv'
+  | 'hydralazine_iv';
 
 // ─── PK Definition ────────────────────────────────────────────────────────────
 
@@ -968,6 +970,25 @@ export const DRUG_CATALOG: Record<DrugId, DrugCatalogEntry> = {
     id: 'carbetocin_iv', halfLifeMin: 40, vdLkg: 0.4, inputUnit: 'mg/h',
     eliminationRoute: 'mixed', oralBioavailability: 0,
     pd: { ...ZERO_PD },
+  },
+  labetalol_iv: {
+    // Labetalol IV — antihipertensivo de PRIMERA LINEA en el embarazo.
+    // Alfa+beta bloqueante: baja la presion sin comprometer el flujo
+    // uteroplacentario. No existia en el catalogo, de modo que una
+    // preeclampsia grave no tenia con que tratarse la hipertension — y el
+    // sulfato de magnesio, que es lo unico que habia, NO es antihipertensivo.
+    // ACOG 222 (2020); Magee BMJ 2016 (CHIPS).
+    id: 'labetalol_iv', halfLifeMin: 330, vdLkg: 9.4, inputUnit: 'mg/h',
+    eliminationRoute: 'hepatic', oralBioavailability: 0.25,
+    pd: { ...ZERO_PD, mapDirect: -32, hrDirect: -14 },
+  },
+  hydralazine_iv: {
+    // Hidralazina IV — vasodilatador arterial directo, segunda linea en el
+    // embarazo. Taquicardia refleja, que es su diferencia con el labetalol.
+    // ACOG 222; Duley Cochrane 2013.
+    id: 'hydralazine_iv', halfLifeMin: 180, vdLkg: 1.5, inputUnit: 'mg/h',
+    eliminationRoute: 'hepatic', oralBioavailability: 0.35,
+    pd: { ...ZERO_PD, mapDirect: -28, hrDirect: 12 },
   },
   magnesium_sulfate_iv: {
     // Sulfato Mg IV — eclampsia/preeclampsia. MAGPIE Lancet 2002.

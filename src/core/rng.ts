@@ -29,11 +29,12 @@ export type RngStream =
   | 'prognosis'     // PrognosisEngine — probabilidad de muerte/recuperacion
   | 'ventAsync'     // VentilatorAsynchrony — eventos no mecanisticos (auto-trigger)
   | 'hematology'    // HematologyEngine — fenotipo leucocitario del episodio septico
+  | 'obstetric'     // ObstetricEngine — evento convulsivo de la eclampsia
   | 'misc';         // todo lo demas (InfectoEngine, IDs no criticos, etc.)
 
 const STREAMS: readonly RngStream[] = [
   'cardioNoise', 'glucometer', 'labAssay', 'microbiology', 'prognosis', 'ventAsync',
-  'hematology', 'misc',
+  'hematology', 'obstetric', 'misc',
 ];
 
 /** mulberry32 — PRNG de 32 bits, rapido, sin dependencia externa.
