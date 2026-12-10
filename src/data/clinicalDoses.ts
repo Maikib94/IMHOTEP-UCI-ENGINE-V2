@@ -172,7 +172,18 @@ export const CLINICAL_DOSES: Partial<Record<DrugId, DoseStep[]>> = {
   ],
   calcium_gluconate_iv: [// g
     { label: 'Membrana',   value: 1, hint: '1 g en hiperpotasemia con cambios en el ECG; no baja el K' },
-    { label: 'Alta',       value: 2, hint: 'Repetir si persisten los cambios' },
+    { label: 'Alta',       value: 2, hint: 'Antidoto de la toxicidad por Mg: revierte el signo, no el nivel' },
+  ],
+
+  // ── Obstetricia ─────────────────────────────────────────────────────────
+  labetalol_iv: [        // mg (bolo)
+    { label: 'Inicio',  value: 20, hint: 'Primera linea en el embarazo; doblar c/10 min' },
+    { label: 'Media',   value: 40, hint: 'Segunda dosis si la PAS sigue > 160' },
+    { label: 'Alta',    value: 80, hint: 'Techo por dosis; maximo acumulado 300 mg' },
+  ],
+  hydralazine_iv: [      // mg (bolo)
+    { label: 'Inicio',  value: 5,  hint: 'Segunda linea; da taquicardia refleja' },
+    { label: 'Media',   value: 10, hint: 'Repetir c/20 min segun respuesta' },
   ],
 };
 

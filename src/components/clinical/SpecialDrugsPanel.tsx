@@ -200,6 +200,8 @@ function ObstetricSection({ active }: SectionProps) {
   const [misoDose, setMisoDose] = useState(800);   // mcg
   const [carbDose, setCarbDose] = useState(100);   // mcg
   const [mgBolo,   setMgBolo]   = useState(4);     // g bolo
+  const [labDose,  setLabDose]  = useState(20);    // mg
+  const [hidDose,  setHidDose]  = useState(5);     // mg
 
   return (
     <div className="space-y-1">
@@ -227,7 +229,20 @@ function ObstetricSection({ active }: SectionProps) {
           onDoseChange={setCarbDose}
           onBolus={() => adminBolus('carbetocin_iv', carbDose / 1000)}
         />
+        <BolusRow label="Labetalol IV" drug="labetalol_iv" dose={labDose}
+          unit="mg" step={10} max={80} colorTheme="violet"
+          onDoseChange={setLabDose}
+          onBolus={() => adminBolus('labetalol_iv', labDose)}
+        />
+        <BolusRow label="Hidralazina IV" drug="hydralazine_iv" dose={hidDose}
+          unit="mg" step={5} max={20} colorTheme="violet"
+          onDoseChange={setHidDose}
+          onBolus={() => adminBolus('hydralazine_iv', hidDose)}
+        />
         <div style={{ fontSize: '0.34rem', color: '#334155', marginTop: 4 }}>
+          El sulfato de Mg NO baja la presión: para eso, labetalol o hidralazina.
+        </div>
+        <div style={{ fontSize: '0.34rem', color: '#334155', marginTop: 2 }}>
           WHO 2017 PPH · WOMAN Lancet 2017 (TXA) · MAGPIE 2002 (Mg) · ACOG 222
         </div>
       </div>

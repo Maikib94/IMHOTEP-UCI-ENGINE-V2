@@ -32,6 +32,7 @@ import { AntihypertensiveControls }     from './clinical/AntihypertensiveControl
 import { OralAntiarrhythmicControls }   from './clinical/OralAntiarrhythmicControls';
 import QuickARMPanel             from './QuickARMPanel';
 import HematologyPanel           from './hemato/HematologyPanel';
+import ObstetricPanel            from './obstetric/ObstetricPanel';
 import CulturePanel              from './CulturePanel';
 import SpecialDrugsPanel         from './clinical/SpecialDrugsPanel';
 
@@ -293,6 +294,7 @@ export default function ClinicalControlPanel({ onOpenVent }: ClinicalControlPane
   const [showPharmacy, setShowPharmacy] = useState(false);
   const { doseDisplayMode, setDoseDisplayMode } = useLanguage();
   const hematoActive = usePathologyStore(s => s.hematologic.isActive);
+  const obstetricActive = usePathologyStore(s => s.obstetric.isActive);
 
   // ── Badges por grupo de drogas ──────────────────────────────────────────────
   const hemoBadge  = useDrugBadge(['noradrenaline','adrenaline','vasopressin','methylene_blue',
@@ -484,6 +486,19 @@ export default function ClinicalControlPanel({ onOpenVent }: ClinicalControlPane
           defaultExpanded={hematoActive}
         >
           <HematologyPanel />
+        </AccordionSection>
+
+        {/* 7. OBSTETRICIA — la ventana del magnesio, el tono uterino y el parto.
+            Se abre sola en los casos obstétricos: en una eclampsia el tiempo
+            hasta el sulfato de magnesio se mide en minutos. */}
+        <AccordionSection
+          id="obstetricia"
+          title="OBSTETRICIA"
+          dotColor="#ec4899"
+          accentColor="#f9a8d4"
+          defaultExpanded={obstetricActive}
+        >
+          <ObstetricPanel />
         </AccordionSection>
 
       </div>

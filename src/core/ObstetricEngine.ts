@@ -104,16 +104,23 @@ export class ObstetricEngine {
   }
 
   /** Contribucion propia ya aplicada a variables de OTROS motores. */
-  private appliedMap = 0;
+  //   La presion NO se escribe directamente: CardiovascularEngine recalcula la
+  //   PAM desde el gasto por las resistencias en CADA tick, de modo que un
+  //   incremento aplicado despues se borra al siguiente y no se repone nunca.
+  //   La preeclampsia es un estado de resistencias altas, asi que lo que este
+  //   motor mueve es baseSvr, que es lo que aquel lee. Lo mismo vale para la
+  //   frecuencia respiratoria, que RespiratoryEngine deriva del ciclo
+  //   ventilatorio: la depresion por magnesio va por el indice de depresion
+  //   respiratoria que ya alimentan los farmacos. El Glasgow si admite el
+  //   incremento, porque NeuroEngine solo lo escribe en una rama concreta.
+  private appliedSvr = 0;
   private appliedGcs = 0;
-  private appliedRr  = 0;
   /** Tasa de hemorragia que este motor impuso por ultima vez. */
   private lastBleedRate = 0;
 
   public reset(): void {
-    this.appliedMap = 0;
+    this.appliedSvr = 0;
     this.appliedGcs = 0;
-    this.appliedRr  = 0;
     this.lastBleedRate = 0;
   }
 
@@ -179,9 +186,8 @@ export class ObstetricEngine {
     let sinceDelivery = obs.delivered ? obs.timeSinceDeliveryS + dtSeconds : 0;
 
     // Contribuciones a variables ajenas, recalculadas cada tick desde cero.
-    let wantMap = 0;
+    let wantSvr = 0;
     let wantGcs = 0;
-    let wantRr  = 0;
     let bleedRate = 0;
 
     if (active && obs.subtype === 'hpp_atonia') {
@@ -221,9 +227,9 @@ export class ObstetricEngine {
       const sev = obs.severity * (1 - postpartum * 0.9);
 
       if (obs.subtype === 'embolia_liquido_amniotico') {
-        // Colapso cardiovascular, no hipertension: es el cuadro opuesto.
-        wantMap = -38 * sev;
-        wantRr  = 10 * sev;
+        // Colapso cardiovascular, no hipertension: es el cuadro opuesto, y se
+        // expresa como vasoplejia — resistencias por los suelos.
+        wantSvr = -620 * sev;
         wantGcs = -5 * sev;
       } else {
         //   El magnesio NO esta en esta cuenta, y esa ausencia es la leccion:
@@ -234,7 +240,7 @@ export class ObstetricEngine {
         const labetalol  = dose('labetalol_iv');
         const hydralazine= dose('hydralazine_iv');
         const antiHTA = Math.min(0.85, labetalol * 0.62 + hydralazine * 0.55);
-        wantMap = 42 * sev * (1 - antiHTA);
+        wantSvr = 760 * sev * (1 - antiHTA);
 
         // ── Riesgo convulsivo ────────────────────────────────────────────
         //   Sube con la presion y con la severidad; el magnesio lo suprime
@@ -264,20 +270,8 @@ export class ObstetricEngine {
         if (sinceSeizure < 600) {
           const recovery = sinceSeizure / 600;
           wantGcs = -7 * (1 - recovery);
-          wantRr  = 6 * (1 - recovery);
         }
       }
-    }
-
-    // ── Depresion respiratoria por magnesio ────────────────────────────────
-    //   Por encima de 10 mg/dL. Se suma a lo postictal porque son cosas
-    //   distintas que pueden coincidir — y coincidir es justamente el caso
-    //   peligroso: una eclamptica sobredosificada que deja de respirar.
-    if (mgLevel > MG_THERAPEUTIC.high) {
-      const depth = clamp(0, 1,
-        (mgLevel - MG_TOXICITY.respiratory) / (MG_TOXICITY.arrest - MG_TOXICITY.respiratory),
-      ) * (1 - antidote);
-      wantRr -= depth * 11;
     }
 
     // Sin cuadro activo, todo se resuelve.
@@ -301,24 +295,16 @@ export class ObstetricEngine {
 
     // Incremento respecto a lo ya aportado: idempotente, y no borra lo que el
     // motor dueño de cada variable acaba de calcular.
-    const dMap = wantMap - this.appliedMap;
+    const dSvr = wantSvr - this.appliedSvr;
     const dGcs = wantGcs - this.appliedGcs;
-    const dRr  = wantRr  - this.appliedRr;
-    this.appliedMap = wantMap;
+    this.appliedSvr = wantSvr;
     this.appliedGcs = wantGcs;
-    this.appliedRr  = wantRr;
-
-    const mapNow = v.meanArterialPressure ?? 90;
-    const nextMap = clamp(30, 220, mapNow + dMap);
 
     usePatientStore.getState().updateVitals({
-      reflexes:             clamp(0, 4, nextReflexes),
-      meanArterialPressure: nextMap,
-      // Misma convencion que CardiovascularEngine: dbp = map - 40/3, sbp = dbp + 40.
-      systolicBP:           clamp(40, 260, nextMap - 40 / 3 + 40),
-      diastolicBP:          clamp(20, 160, nextMap - 40 / 3),
-      gcs:                  clamp(3, 15, (v.gcs ?? 15) + dGcs),
-      respiratoryRate:      clamp(0, 60, (v.respiratoryRate ?? 16) + dRr),
+      reflexes: clamp(0, 4, nextReflexes),
+      // La presion sale sola del gasto por estas resistencias.
+      baseSvr:  clamp(300, 3200, (v.baseSvr ?? 1295) + dSvr),
+      gcs:      clamp(3, 15, (v.gcs ?? 15) + dGcs),
     });
 
     const next = {

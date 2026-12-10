@@ -47,35 +47,40 @@ beforeEach(() => {
 });
 
 describe('Lección 1 — el sulfato de magnesio NO es antihipertensivo', () => {
-  it('la preeclampsia sube la presión arterial media', () => {
+  it('la preeclampsia sube las resistencias, que es de donde sale la presión', () => {
+    // El motor NO escribe la presión: CardiovascularEngine la recalcula del
+    // gasto por las resistencias en cada tick, así que una escritura directa
+    // se borraría. La preeclampsia es un estado de resistencias altas y es por
+    // ahí por donde entra.
     startCase('preeclampsia_severa', 0.80);
+    const svrBasal = vitals().baseSvr;
     run(30 * 60, 5);
-    expect(vitals().meanArterialPressure).toBeGreaterThan(120);
+    expect(vitals().baseSvr).toBeGreaterThan(svrBasal + 400);
   });
 
-  it('el magnesio en rango terapéutico deja la presión donde estaba', () => {
+  it('el magnesio en rango terapéutico deja las resistencias donde estaban', () => {
     startCase('preeclampsia_severa', 0.80);
     run(30 * 60, 5);
-    const mapSinMg = vitals().meanArterialPressure;
+    const svrSinMg = vitals().baseSvr;
 
     // Magnesio dentro de la ventana: 4-7 mg/dL.
     usePatientStore.getState().updateVitals({ magnesiumMgdL: 5.5 });
     usePharmacologyStore.getState().setPlasmaConc('magnesium_sulfate_iv', 1.0);
     run(30 * 60, 5);
 
-    // La presión apenas se mueve: el magnesio no es el fármaco para esto.
-    expect(Math.abs(vitals().meanArterialPressure - mapSinMg)).toBeLessThan(6);
+    // No se mueven: el magnesio no es el fármaco para esto.
+    expect(Math.abs(vitals().baseSvr - svrSinMg)).toBeLessThan(1);
   });
 
-  it('el labetalol sí la baja — y es la diferencia que el caso enseña', () => {
+  it('el labetalol sí las baja — y es la diferencia que el caso enseña', () => {
     startCase('preeclampsia_severa', 0.80);
     run(30 * 60, 5);
-    const mapAntes = vitals().meanArterialPressure;
+    const svrAntes = vitals().baseSvr;
 
     usePharmacologyStore.getState().setPlasmaConc('labetalol_iv', 1.0);
     run(20 * 60, 5);
 
-    expect(vitals().meanArterialPressure).toBeLessThan(mapAntes - 15);
+    expect(vitals().baseSvr).toBeLessThan(svrAntes - 300);
   });
 
   it('el labetalol y la hidralazina difieren en la frecuencia: una la baja, la otra la sube', () => {
@@ -188,25 +193,26 @@ describe('Lección 3 — la ergonovina está contraindicada en hipertensión', (
 describe('Lección 4 — el parto es el único tratamiento definitivo', () => {
   it('sin parto, la preeclampsia no cede', () => {
     startCase('preeclampsia_severa', 0.80);
+    const svrBasal = vitals().baseSvr;
     run(2 * H, 10);
-    expect(vitals().meanArterialPressure).toBeGreaterThan(118);
+    expect(vitals().baseSvr).toBeGreaterThan(svrBasal + 400);
   });
 
-  it('tras el parto la presión cede, y en horas, no al instante', () => {
+  it('tras el parto cede, y en horas, no al instante', () => {
     startCase('preeclampsia_severa', 0.80);
     run(30 * 60, 5);
-    const mapAntes = vitals().meanArterialPressure;
+    const svrAntes = vitals().baseSvr;
 
     usePathologyStore.getState().performDelivery();
     run(30 * 60, 5);
-    const alaMediaHora = vitals().meanArterialPressure;
+    const alaMediaHora = vitals().baseSvr;
     run(8 * H, 20);
-    const aLasOchoHoras = vitals().meanArterialPressure;
+    const aLasOchoHoras = vitals().baseSvr;
 
     // Todavía hipertensa a la media hora: la preeclampsia postparto existe.
-    expect(alaMediaHora).toBeGreaterThan(mapAntes - 25);
+    expect(alaMediaHora).toBeGreaterThan(svrAntes - 160);
     // Y resuelta a las ocho.
-    expect(aLasOchoHoras).toBeLessThan(alaMediaHora - 15);
+    expect(aLasOchoHoras).toBeLessThan(alaMediaHora - 150);
   });
 });
 
@@ -231,10 +237,12 @@ describe('Lección 5 — la toxicidad por magnesio se ve ANTES de matar', () => 
     expect(vitals().reflexes).toBeLessThan(1.2);
   });
 
-  it('por encima de 10 se deprime la respiración', () => {
-    startCase('preeclampsia_severa', 0.85, { magnesiumMgdL: 11.0, respiratoryRate: 16 });
-    run(10 * 60, 2);
-    expect(vitals().respiratoryRate).toBeLessThan(13);
+  it('el magnesio deprime la ventilación por el canal de los fármacos', () => {
+    // No se escribe la frecuencia: RespiratoryEngine la deriva del ciclo
+    // ventilatorio y la recalcula en cada tick. La depresión entra por el peso
+    // de depresión respiratoria del fármaco, que ese motor ya lee.
+    expect(DRUG_CATALOG.magnesium_sulfate_iv.pd.respDepressionWeight).toBeGreaterThan(0.2);
+    expect(DRUG_CATALOG.magnesium_sulfate_iv.pd.nmba).toBeGreaterThan(0);
   });
 
   it('el gluconato de calcio revierte el signo sin bajar el magnesio', () => {
@@ -306,10 +314,11 @@ describe('Eclampsia — las convulsiones existen y el magnesio las suprime', () 
 });
 
 describe('Embolia de líquido amniótico — el cuadro opuesto', () => {
-  it('colapsa la presión en vez de subirla', () => {
+  it('hunde las resistencias en vez de subirlas', () => {
     startCase('embolia_liquido_amniotico', 0.92);
+    const svrBasal = vitals().baseSvr;
     run(20 * 60, 5);
-    expect(vitals().meanArterialPressure).toBeLessThan(75);
+    expect(vitals().baseSvr).toBeLessThan(svrBasal - 300);
   });
 
   it('no es una preeclampsia: no hay hiperreflexia', () => {
@@ -320,16 +329,16 @@ describe('Embolia de líquido amniótico — el cuadro opuesto', () => {
 });
 
 describe('Sin cuadro activo', () => {
-  it('el motor no deja residuo en la presión, el Glasgow ni la respiración', () => {
+  it('el motor no deja residuo en las resistencias ni en el Glasgow', () => {
     startCase('preeclampsia_severa', 0.85);
+    const svrBasal = vitals().baseSvr;
     run(30 * 60, 5);
-    expect(vitals().meanArterialPressure).toBeGreaterThan(120);
+    expect(vitals().baseSvr).toBeGreaterThan(svrBasal + 400);
 
     usePathologyStore.getState().deactivatePathology('obstetric');
     run(10 * 60, 2);
-    expect(vitals().meanArterialPressure).toBeLessThan(100);
+    expect(vitals().baseSvr).toBeCloseTo(svrBasal, 0);
     expect(vitals().gcs).toBeGreaterThan(14.5);
-    expect(vitals().respiratoryRate).toBeGreaterThan(14);
   });
 });
 

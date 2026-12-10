@@ -101,7 +101,13 @@ const INFUSIONS: InfusionSpec[] = [
   { drug: 'filgrastim_sc', label: 'Filgrastim (G-CSF)', unit: 'mcg/kg/h', group: 'Farmacos especiales',
     keywords: 'neutropenia febril gcsf factor estimulante colonias' },
   { drug: 'calcium_gluconate_iv', label: 'Gluconato de calcio', unit: 'g/h', group: 'Farmacos especiales',
-    keywords: 'hiperpotasemia potasio membrana calcio hipocalcemia' },
+    keywords: 'hiperpotasemia potasio membrana calcio hipocalcemia antidoto magnesio' },
+  // Obstetricia — los dos antihipertensivos aptos en el embarazo, que no
+  // existian: el sulfato de magnesio no baja la presion.
+  { drug: 'labetalol_iv', label: 'Labetalol IV', unit: 'mg/h', group: 'Farmacos especiales',
+    keywords: 'antihipertensivo preeclampsia eclampsia embarazo presion alfa beta' },
+  { drug: 'hydralazine_iv', label: 'Hidralazina IV', unit: 'mg/h', group: 'Farmacos especiales',
+    keywords: 'antihipertensivo preeclampsia embarazo vasodilatador taquicardia refleja' },
 ];
 
 export interface CommandDeps {

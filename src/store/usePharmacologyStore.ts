@@ -996,7 +996,12 @@ export const DRUG_CATALOG: Record<DrugId, DrugCatalogEntry> = {
     id: 'magnesium_sulfate_iv', halfLifeMin: 300, vdLkg: 0.4, inputUnit: 'g/h',
     eliminationRoute: 'renal', oralBioavailability: 0, dialyzability: 0.9,
     pd: { ...ZERO_PD,
-      nmba: 0.2,          // bloqueo NMJ parcial (riesgo parálisis a toxicidad)
+      nmba: 0.2,                 // bloqueo NMJ parcial (riesgo parálisis a toxicidad)
+      // El bloqueo neuromuscular del magnesio deprime la ventilación cuando se
+      // acumula. Va por el índice de depresión respiratoria que RespiratoryEngine
+      // ya lee, y no por una escritura directa de la frecuencia: ese motor la
+      // recalcula del ciclo ventilatorio en cada tick y la borraría.
+      respDepressionWeight: 0.45,
     },
   },
 };
