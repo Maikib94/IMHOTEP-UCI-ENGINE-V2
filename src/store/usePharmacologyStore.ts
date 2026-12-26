@@ -53,12 +53,20 @@ export type DrugId =
   | 'desmopressin_iv'
   | 'argatroban_iv'
   | 'rasburicase_iv'
+  | 'heparin_iv'
+  | 'caplacizumab_iv'
+  | 'rituximab_iv'
+  | 'allopurinol_oral'
+  | 'filgrastim_sc'
+  | 'calcium_gluconate_iv'
   // Obstétrico
   | 'oxytocin_iv'
   | 'methylergonovine_im'
   | 'misoprostol_rectal'
   | 'carbetocin_iv'
-  | 'magnesium_sulfate_iv';
+  | 'magnesium_sulfate_iv'
+  | 'labetalol_iv'
+  | 'hydralazine_iv';
 
 // ─── PK Definition ────────────────────────────────────────────────────────────
 
@@ -886,6 +894,58 @@ export const DRUG_CATALOG: Record<DrugId, DrugCatalogEntry> = {
     eliminationRoute: 'mixed', oralBioavailability: 0,
     pd: { ...ZERO_PD },
   },
+  heparin_iv: {
+    // Heparina no fraccionada en infusión. t½ dosis-dependiente 60-90 min;
+    // eliminación por el sistema reticuloendotelial a dosis habituales.
+    // Es el fármaco que el simulador necesitaba para poder enseñar la HIT:
+    // sin exposición no hay sensibilización, y sin ella la trombopenia del
+    // día 7 no es atribuible a nada. Cuker ASH 2018.
+    id: 'heparin_iv', halfLifeMin: 75, vdLkg: 0.06, inputUnit: 'U/h',
+    eliminationRoute: 'hepatic', oralBioavailability: 0,
+    pd: { ...ZERO_PD },  // el efecto vive en HematologyEngine
+  },
+  caplacizumab_iv: {
+    // Nanobody anti-factor von Willebrand — PTT. Bloquea la interacción del
+    // multímero con la GPIb plaquetaria, así que las plaquetas suben en 24-48 h
+    // SIN que el ADAMTS13 se recupere: controla el fenómeno, no la causa.
+    // Suspenderlo antes de que el inhibidor se apague recae. TITAN NEJM 2016;
+    // HERCULES NEJM 2019.
+    id: 'caplacizumab_iv', halfLifeMin: 1000, vdLkg: 0.09, inputUnit: 'mg/h',
+    eliminationRoute: 'mixed', oralBioavailability: 0,
+    pd: { ...ZERO_PD },
+  },
+  rituximab_iv: {
+    // Anti-CD20 — depleción de linfocitos B. Apaga la producción del
+    // autoanticuerpo en la fuente, pero tarda días: no sustituye al recambio
+    // plasmático en la fase aguda. Scully Blood 2011.
+    id: 'rituximab_iv', halfLifeMin: 22 * 24 * 60, vdLkg: 0.05, inputUnit: 'mg/h',
+    eliminationRoute: 'mixed', oralBioavailability: 0,
+    pd: { ...ZERO_PD },
+  },
+  allopurinol_oral: {
+    // Inhibidor de la xantina oxidasa. Frena la producción de urato NUEVO y
+    // no toca el que ya circula — toda la diferencia con la rasburicasa, que
+    // es una uricasa y degrada el urato existente. Coiffier JCO 2008.
+    id: 'allopurinol_oral', halfLifeMin: 1200, vdLkg: 0.6, inputUnit: 'mg/h',
+    eliminationRoute: 'renal', oralBioavailability: 0.80, absorptionRateHr: 1.2,
+    pd: { ...ZERO_PD },
+  },
+  filgrastim_sc: {
+    // G-CSF — acorta la duración de la neutropenia. No es tratamiento de la
+    // infección establecida. Freifeld CID 2011 (IDSA).
+    id: 'filgrastim_sc', halfLifeMin: 210, vdLkg: 0.15, inputUnit: 'mcg/kg/h',
+    eliminationRoute: 'renal', oralBioavailability: 0, absorptionRateHr: 0.6,
+    pd: { ...ZERO_PD },
+  },
+  calcium_gluconate_iv: {
+    // Gluconato de calcio — estabiliza el potencial de membrana del miocito en
+    // la hiperpotasemia; no baja el potasio. En la lisis tumoral con fósforo
+    // alto, darlo por una hipocalcemia asintomática eleva el producto
+    // calcio-fósforo y precipita en el túbulo. Coiffier JCO 2008.
+    id: 'calcium_gluconate_iv', halfLifeMin: 60, vdLkg: 0.3, inputUnit: 'g/h',
+    eliminationRoute: 'renal', oralBioavailability: 0,
+    pd: { ...ZERO_PD },
+  },
   // ── OBSTÉTRICO ───────────────────────────────────────────────────────────────
   oxytocin_iv: {
     // Oxitocina — HPP / inducción. WHO 2017 PPH; ACOG 183.
@@ -911,13 +971,37 @@ export const DRUG_CATALOG: Record<DrugId, DrugCatalogEntry> = {
     eliminationRoute: 'mixed', oralBioavailability: 0,
     pd: { ...ZERO_PD },
   },
+  labetalol_iv: {
+    // Labetalol IV — antihipertensivo de PRIMERA LINEA en el embarazo.
+    // Alfa+beta bloqueante: baja la presion sin comprometer el flujo
+    // uteroplacentario. No existia en el catalogo, de modo que una
+    // preeclampsia grave no tenia con que tratarse la hipertension — y el
+    // sulfato de magnesio, que es lo unico que habia, NO es antihipertensivo.
+    // ACOG 222 (2020); Magee BMJ 2016 (CHIPS).
+    id: 'labetalol_iv', halfLifeMin: 330, vdLkg: 9.4, inputUnit: 'mg/h',
+    eliminationRoute: 'hepatic', oralBioavailability: 0.25,
+    pd: { ...ZERO_PD, mapDirect: -32, hrDirect: -14 },
+  },
+  hydralazine_iv: {
+    // Hidralazina IV — vasodilatador arterial directo, segunda linea en el
+    // embarazo. Taquicardia refleja, que es su diferencia con el labetalol.
+    // ACOG 222; Duley Cochrane 2013.
+    id: 'hydralazine_iv', halfLifeMin: 180, vdLkg: 1.5, inputUnit: 'mg/h',
+    eliminationRoute: 'hepatic', oralBioavailability: 0.35,
+    pd: { ...ZERO_PD, mapDirect: -28, hrDirect: 12 },
+  },
   magnesium_sulfate_iv: {
     // Sulfato Mg IV — eclampsia/preeclampsia. MAGPIE Lancet 2002.
     // PD: bloqueo NMJ + neuroprotección + antihipertensivo leve.
     id: 'magnesium_sulfate_iv', halfLifeMin: 300, vdLkg: 0.4, inputUnit: 'g/h',
     eliminationRoute: 'renal', oralBioavailability: 0, dialyzability: 0.9,
     pd: { ...ZERO_PD,
-      nmba: 0.2,          // bloqueo NMJ parcial (riesgo parálisis a toxicidad)
+      nmba: 0.2,                 // bloqueo NMJ parcial (riesgo parálisis a toxicidad)
+      // El bloqueo neuromuscular del magnesio deprime la ventilación cuando se
+      // acumula. Va por el índice de depresión respiratoria que RespiratoryEngine
+      // ya lee, y no por una escritura directa de la frecuencia: ese motor la
+      // recalcula del ciclo ventilatorio en cada tick y la borraría.
+      respDepressionWeight: 0.45,
     },
   },
 };

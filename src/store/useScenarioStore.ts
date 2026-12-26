@@ -289,10 +289,8 @@ export const useScenarioStore = create<ScenarioStoreState>((set, get) => ({
       import('../store/useCRRTStore').then(({ useCRRTStore }) => useCRRTStore.getState().resetCRRT());
       import('../store/useMonitoringStore').then(({ useMonitoringStore }) => useMonitoringStore.getState().clearMonitoring());
 
-      // 2. Vitales iniciales
-      if (Object.keys(scenario.initialVitals).length > 0) {
-        patient.updateVitals(scenario.initialVitals);
-      }
+      // 2. (Las vitales del escenario se aplican mas abajo, DESPUES del perfil
+      //     del paciente — ver la nota en el paso 6.)
 
       // 3. Ventilador / soporte respiratorio
       // Default a FALSE cuando no especificado → evita herencia del caso anterior.
@@ -338,6 +336,19 @@ export const useScenarioStore = create<ScenarioStoreState>((set, get) => ({
         patient.updateVitals(patientToApply.baseVitals);
       }
       patient.setProfile(patientToApply);
+
+      // ── Vitales del ESCENARIO, al final y por encima del perfil ───────────
+      //
+      //   Iban antes del perfil, y el perfil las sobrescribia. El efecto era
+      //   que ningun caso del catalogo se presentaba como estaba escrito: una
+      //   hemorragia postparto que declara FC 138 y PAS 78/42 arrancaba con la
+      //   frecuencia y la presion basales del paciente generado, y una sepsis
+      //   que declara 38.4 °C arrancaba afebril. El perfil aporta la biometria
+      //   y el punto de partida GENERICO; el escenario describe la
+      //   presentacion CONCRETA, y es esa la que manda.
+      if (Object.keys(scenario.initialVitals).length > 0) {
+        patient.updateVitals(scenario.initialVitals);
+      }
 
       // 3.E: Pre-cargar medicación crónica en estado estable
       //  Cp_ss = F × (D/τ) × t½_h / (0.693 × clMod × maxRate)
