@@ -269,6 +269,14 @@ export const useScenarioStore = create<ScenarioStoreState>((set, get) => ({
       // campo no mencionado por el escenario (strokeVolume, svr, gedi,
       // ardsActive, pplat...) hereda el valor final del caso anterior.
       patient.resetVitals();
+      // Y los procedimientos, por la misma razon que las vitales: son de un
+      // paciente nuevo. Sin esto, la via arterial, la sonda o el monitor de
+      // PIC del caso anterior seguian puestos, y sobre todo la ULTIMA MEDIDA
+      // DE PANI sobrevivia al cambio de caso: el monitor mostraba 120/80 (93)
+      // —las constantes por defecto, tomadas antes de cargar ningun caso—
+      // mientras la presion real del caso iba por otro sitio, y la cuenta
+      // atras se calculaba contra un instante de un reloj ya reiniciado.
+      patient.resetProcedures();
       patient.setBloodVolume(scenario.initialBloodVolumeMl ?? 5000);
       usePharmacologyStore.getState().resetAll();
       // Reset de TODOS los singletons de motor (16 motores + ImagingEngine).

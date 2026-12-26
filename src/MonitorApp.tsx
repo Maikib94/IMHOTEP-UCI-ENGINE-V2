@@ -108,9 +108,12 @@ var MonitorApp: React.FC = function () {
     return () => { e.destroy(); };
   }, []);
 
-  // Auto-abrir panel ARM cuando se conecta el ventilador
+  // Auto-abrir panel ARM cuando se conecta el ventilador — y cerrarlo cuando
+  // se desconecta. Sin la segunda mitad, un caso en canula nasal arrancaba
+  // con la unidad de respiracion mecanica abierta por delante del monitor,
+  // heredada del estado anterior, y marcando "sin ventilacion".
   useEffect(() => {
-    if (isVentConnected) setShowVent(true);
+    setShowVent(isVentConnected);
   }, [isVentConnected]);
 
   // Ctrl+K / Cmd+K — paleta de comandos. Se captura en window para que
