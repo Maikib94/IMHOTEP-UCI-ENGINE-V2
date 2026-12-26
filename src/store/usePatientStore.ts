@@ -401,6 +401,30 @@ export interface LabOrder {
   redBloodCellMass: number;
 }
 
+/** Pedido del control diario de laboratorio.
+ *
+ *  La guardia pide a medianoche lo que quiere para el control de la manana,
+ *  la sangre se extrae de madrugada y el resultado vuelve a las 8. Si nadie
+ *  contesta el pedido antes de la extraccion, se saca el panel estandar: una
+ *  UCI no deja a un paciente sin control diario porque el medico no respondio,
+ *  y dejar la pantalla sin resultados se leeria como una falla del simulador.
+ *  La diferencia queda registrada en `state`, que es lo que el instructor mira. */
+export interface DailyLabRequest {
+  /** Dia simulado del control. El dia 1 lo cubre la rutina de ingreso. */
+  day: number;
+  /** Medianoche en que se emitio el pedido, en segundos simulados. */
+  requestedAt: number;
+  /** Extraccion: hasta aqui se puede cambiar lo pedido. */
+  drawAt: number;
+  /** Devolucion del resultado, 8 de la manana. */
+  resultsAt: number;
+  /** Analitos pedidos, por su clave en el registro de laboratorio. */
+  selected: string[];
+  /** pendiente: espera al alumno. confirmado: lo eligio el. automatico:
+   *  se saco el panel estandar porque nadie contesto antes de la extraccion. */
+  state: 'pendiente' | 'confirmado' | 'automatico';
+}
+
 const INITIAL_VITALS: Vitals = {
   heartRate: 75,
   systolicBP: 120,
@@ -659,6 +683,8 @@ interface PatientState {
   ventilator: Ventilator;
   respiratoryDevice: RespiratoryDevice;
   labOrders: LabOrder[];
+  /** Pedido del control diario en curso, o null si no hay ninguno abierto. */
+  dailyLabRequest: DailyLabRequest | null;
 
   updateVitals: (partial: Partial<Vitals>) => void;
   /** Reset COMPLETO de vitals a INITIAL_VITALS (los 31 campos) — a diferencia
@@ -726,6 +752,12 @@ interface PatientState {
    *  turnaround de TODOS los urgentes activos. */
   updateLabOrderReadyAt: (id: string, readyAt: number) => void;
   clearLabOrders: () => void;
+  /** Abre el pedido del control diario. Lo llama LabEngine a medianoche. */
+  openDailyLabRequest: (req: DailyLabRequest) => void;
+  /** Agrega o saca un analito del pedido abierto, mientras siga pendiente. */
+  toggleDailyLabType: (type: string) => void;
+  /** Cierra el pedido abierto, diciendo como se resolvio. */
+  closeDailyLabRequest: (state: 'confirmado' | 'automatico') => void;
   setProfile: (p: GeneratedPatient | null) => void;
   /** Throttled by CronosEngine to 10 Hz — triggers UI subscriptions. */
   publishVitals: () => void;
@@ -780,6 +812,7 @@ export const usePatientStore = create<PatientState>((set) => ({
   },
   respiratoryDevice: { ...INITIAL_RESP_DEVICE },
   labOrders: [],
+  dailyLabRequest: null,
 
   updateVitals: (partial) =>
     set((s) => ({ vitals: { ...s.vitals, ...sanitizeVitals(partial, s.vitals) } })),
@@ -852,7 +885,22 @@ export const usePatientStore = create<PatientState>((set) => ({
   addLabOrder: (order) => set((s) => ({ labOrders: [...s.labOrders, order] })),
   fulfillLabOrder: (id, result) => set((s) => ({ labOrders: s.labOrders.map((o) => o.id === id ? { ...o, result } : o) })),
   updateLabOrderReadyAt: (id, readyAt) => set((s) => ({ labOrders: s.labOrders.map((o) => o.id === id ? { ...o, readyAt } : o) })),
-  clearLabOrders: () => set({ labOrders: [] }),
+  clearLabOrders: () => set({ labOrders: [], dailyLabRequest: null }),
+
+  openDailyLabRequest: (req) => set({ dailyLabRequest: req }),
+
+  toggleDailyLabType: (type) => set((s) => {
+    const req = s.dailyLabRequest;
+    if (!req || req.state !== 'pendiente') return s;
+    const selected = req.selected.includes(type)
+      ? req.selected.filter((t) => t !== type)
+      : [...req.selected, type];
+    return { dailyLabRequest: { ...req, selected } };
+  }),
+
+  closeDailyLabRequest: (state) => set((s) => (
+    s.dailyLabRequest ? { dailyLabRequest: { ...s.dailyLabRequest, state } } : s
+  )),
   setProfile: (p) => set({
     profile: p,
     frailtyContinuous: p?.frailtyContinuous ?? 0,

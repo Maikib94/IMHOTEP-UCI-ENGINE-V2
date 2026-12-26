@@ -277,6 +277,9 @@ export const useScenarioStore = create<ScenarioStoreState>((set, get) => ({
       // mientras la presion real del caso iba por otro sitio, y la cuenta
       // atras se calculaba contra un instante de un reloj ya reiniciado.
       patient.resetProcedures();
+      // Sin esto, el caso nuevo abre con los analisis del caso anterior en la
+      // tabla y con su pedido del control diario a medio contestar.
+      patient.clearLabOrders();
       patient.setBloodVolume(scenario.initialBloodVolumeMl ?? 5000);
       usePharmacologyStore.getState().resetAll();
       // Reset de TODOS los singletons de motor (16 motores + ImagingEngine).
@@ -385,7 +388,15 @@ export const useScenarioStore = create<ScenarioStoreState>((set, get) => ({
       const canonicalCat = normalizeCategory(scenario.category as string);
       pathology.setCaseCategory(canonicalCat);
 
-      // 8. Arrancar simulación
+      // 8. Laboratorio de ingreso — sale solo, como en la vida real: el
+      //    paciente entra y se le saca el panel completo sin que nadie lo
+      //    pida. Va despues de aplicar las vitales del escenario para que el
+      //    resultado refleje el estado de ingreso y no el del paciente base.
+      import('../core/LabEngine').then(({ LabEngine }) => {
+        LabEngine.getInstance().orderRoutineAdmission();
+      });
+
+      // 9. Arrancar simulación
       set({ isSimulationStarted: true, scenarioStartSimS: time.simulatedElapsed });
       time.start();
     }).catch((err: unknown) => {

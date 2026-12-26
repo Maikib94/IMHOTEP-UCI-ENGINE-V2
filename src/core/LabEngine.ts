@@ -416,7 +416,11 @@ export class LabEngine {
   /** Sin estado propio — se declara para que quien agregue estado no olvide reset(). */
   public reset(): void {}
 
-  public placeOrder(type: string, priority: LabPriority = 'rutina'): void {
+  /** @param forcedReadyAt  Momento (s sim) en que debe volver el resultado,
+   *  para el control diario, cuya hora de devolucion la fija el laboratorio
+   *  y no el turnaround del analito. El modo de resultados instantaneos sigue
+   *  mandando: es la salida de emergencia del instructor. */
+  public placeOrder(type: string, priority: LabPriority = 'rutina', forcedReadyAt?: number): void {
     const def = LAB_REGISTRY[type];
     if (!def) return;
     const pat  = usePatientStore.getState();
@@ -435,7 +439,9 @@ export class LabEngine {
 
     // Desafio 2: si instantResults activo, readyAt = orderedAt (resultado en proximo tick)
     const now     = time.simulatedElapsed;
-    const readyAt = pat.instantResults ? now : now + baseProcessingTimeS;
+    const readyAt = pat.instantResults
+      ? now
+      : (forcedReadyAt !== undefined ? Math.max(now, forcedReadyAt) : now + baseProcessingTimeS);
 
     const order: LabOrder = {
       id:               'lab_' + type + '_' + Date.now() + '_' + Math.floor(rand('labAssay') * 9999),
@@ -479,6 +485,78 @@ export class LabEngine {
    * Cubre gasometría, hemograma, crasis, BMP, ionograma, albúmina, PCR, PCT, lactato, glucemia.
    * Basado en SATI Algoritmo de Ingreso UCI 2023.
    */
+  // ─── Control diario ────────────────────────────────────────────────────────
+  //
+  // Una UCI no vive de analisis sueltos: vive del control de la manana. La
+  // guardia pide a medianoche lo que quiere, la sangre se saca de madrugada y
+  // el resultado esta a las 8, antes del pase. Eso es lo que se reproduce aca.
+  //
+  // El dia 1 no lleva pedido: lo cubre la rutina de ingreso, que se dispara
+  // sola al abrir el caso. El primer control diario es el del dia 2.
+
+  /** Panel estandar del control diario. Es lo que viene marcado en el pedido y
+   *  lo que se saca si nadie contesta. Deliberadamente corto: lo que se repite
+   *  todos los dias en una UCI, no todo lo que se puede pedir. */
+  public static readonly DAILY_PANEL: readonly string[] = [
+    'cbc',      // Hemograma + formula
+    'bmp',      // Perfil metabolico basico (urea, creatinina, glucemia, Na, K)
+    'ionogram', // Ionograma completo
+    'magphos',  // Mg + fosforo + calcio ionico
+    'coag',     // Coagulacion
+    'abg',      // Gases arteriales
+    'lactate',  // Lactato
+  ];
+
+  private static readonly DAY_S      = 86400;
+  private static readonly DRAW_H     = 6;  // extraccion de madrugada
+  private static readonly RESULTS_H  = 8;  // devolucion, antes del pase
+
+  /** Dia simulado (1 = primero) al que pertenece un instante. */
+  private dayOf(simS: number): number {
+    return Math.floor(simS / LabEngine.DAY_S) + 1;
+  }
+
+  /** Abre el pedido de medianoche y cierra el anterior si quedo sin contestar.
+   *  Idempotente: no vuelve a abrir el pedido de un dia ya abierto. */
+  private updateDailyCycle(now: number): void {
+    const pat = usePatientStore.getState();
+    const req = pat.dailyLabRequest;
+
+    // 1. Un pedido pendiente que llego a la hora de extraccion se saca solo,
+    //    con el panel estandar, no con lo que quedo a medio tildar.
+    if (req && req.state === 'pendiente' && now >= req.drawAt) {
+      LabEngine.DAILY_PANEL.forEach(t => this.placeOrder(t, 'rutina', req.resultsAt));
+      pat.closeDailyLabRequest('automatico');
+      return;
+    }
+
+    // 2. Medianoche: se abre el pedido del dia que empieza. El dia 1 queda
+    //    fuera porque lo cubre la rutina de ingreso.
+    const day = this.dayOf(now);
+    if (day < 2) return;
+    if (req && req.day === day) return;
+
+    const midnight = (day - 1) * LabEngine.DAY_S;
+    pat.openDailyLabRequest({
+      day,
+      requestedAt: midnight,
+      drawAt:      midnight + LabEngine.DRAW_H    * 3600,
+      resultsAt:   midnight + LabEngine.RESULTS_H * 3600,
+      selected:    [...LabEngine.DAILY_PANEL],
+      state:       'pendiente',
+    });
+  }
+
+  /** Confirma el pedido del control diario con lo que eligio el alumno. Las
+   *  ordenes quedan puestas y vuelven todas juntas a la hora de devolucion. */
+  public confirmDailyLabRequest(): void {
+    const pat = usePatientStore.getState();
+    const req = pat.dailyLabRequest;
+    if (!req || req.state !== 'pendiente') return;
+    req.selected.forEach(t => this.placeOrder(t, 'rutina', req.resultsAt));
+    pat.closeDailyLabRequest('confirmado');
+  }
+
   public orderRoutineAdmission(): void {
     const ROUTINE: string[] = [
       'abg',       // Gases arteriales
@@ -499,6 +577,7 @@ export class LabEngine {
     const pat  = usePatientStore.getState();
     const time = useTimeStore.getState();
     const now  = time.simulatedElapsed;
+    this.updateDailyCycle(now);
     const justCompleted = pat.labOrders.filter((o) => o.result === null && now >= o.readyAt);
     justCompleted.forEach((o) => pat.fulfillLabOrder(o.id, this.generateResult(o)));
     // Completar un urgente reduce la saturacion — recalcula los restantes.

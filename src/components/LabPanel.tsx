@@ -301,6 +301,8 @@ const LabPanel: React.FC<Props> = ({ isOpen, onClose }) => {
   const labTurnaroundFactor = usePatientStore(s => s.labTurnaroundFactor); // C6 commit 1 (1e)
   const setLabTurnaroundFactor = usePatientStore(s => s.setLabTurnaroundFactor);
   const clearLabOrders = usePatientStore(s => s.clearLabOrders);
+  const dailyReq        = usePatientStore(s => s.dailyLabRequest);
+  const toggleDailyType = usePatientStore(s => s.toggleDailyLabType);
   const elapsed        = useTimeStore(s => s.simulatedElapsed);
   const speedMultiplier = useTimeStore(s => s.speedMultiplier); // C6 commit 1 (1g)
   const startSimS      = useScenarioStore(s => s.scenarioStartSimS);
@@ -487,6 +489,74 @@ const LabPanel: React.FC<Props> = ({ isOpen, onClose }) => {
             display: 'flex', flexDirection: 'column', overflow: 'hidden',
             background: '#060c1a',
           }}>
+            {/* ── CONTROL DIARIO ─────────────────────────────────────────
+                La guardia pide a medianoche lo que quiere para la manana. El
+                panel estandar viene marcado; el alumno saca y agrega lo que
+                le parece. Si no contesta antes de la extraccion, se saca el
+                estandar igual — ver DailyLabRequest en usePatientStore. */}
+            {dailyReq && dailyReq.state === 'pendiente' && (
+              <div style={{
+                margin: '8px 8px 4px',
+                padding: '7px 7px 6px',
+                borderRadius: 7,
+                border: '1px solid rgba(251,191,36,0.45)',
+                background: 'rgba(251,191,36,0.07)',
+              }}>
+                <div style={{
+                  fontFamily: MONO, fontSize: '0.52rem', fontWeight: 900,
+                  color: '#fbbf24', letterSpacing: '0.04em', marginBottom: 2,
+                }}>
+                  ⏰ CONTROL DIARIO — DÍA {dailyReq.day}
+                </div>
+                <div style={{
+                  fontFamily: MONO, fontSize: '0.40rem', color: '#9ca3af',
+                  lineHeight: 1.35, marginBottom: 5,
+                }}>
+                  ¿Qué pedimos? Se extrae 06:00 y vuelve 08:00. Sin respuesta se saca el panel estándar.
+                </div>
+                <div style={{
+                  display: 'flex', flexWrap: 'wrap', gap: 3,
+                  maxHeight: 108, overflowY: 'auto', marginBottom: 5,
+                }}>
+                  {LAB_MENU.map(item => {
+                    const on = dailyReq.selected.includes(item.type);
+                    return (
+                      <button
+                        key={item.type}
+                        type="button"
+                        onClick={() => toggleDailyType(item.type)}
+                        style={{
+                          padding: '3px 5px', borderRadius: 4, cursor: 'pointer',
+                          border:     `1px solid ${on ? item.color : 'rgba(255,255,255,0.09)'}`,
+                          background: on ? item.color + '22' : 'rgba(0,0,0,0.35)',
+                          color:      on ? item.color : '#6b7a99',
+                          fontFamily: MONO, fontSize: '0.44rem', fontWeight: on ? 700 : 400,
+                        }}
+                      >
+                        {on ? '✓ ' : ''}{item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => LabEngine.getInstance().confirmDailyLabRequest()}
+                  disabled={dailyReq.selected.length === 0}
+                  style={{
+                    width: '100%', padding: '6px 4px', borderRadius: 5,
+                    border: '1px solid rgba(251,191,36,0.55)',
+                    background: dailyReq.selected.length === 0
+                      ? 'rgba(0,0,0,0.35)' : 'rgba(251,191,36,0.18)',
+                    color: dailyReq.selected.length === 0 ? '#475569' : '#fbbf24',
+                    fontFamily: MONO, fontSize: '0.48rem', fontWeight: 800,
+                    cursor: dailyReq.selected.length === 0 ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  CONFIRMAR {dailyReq.selected.length} ESTUDIO{dailyReq.selected.length === 1 ? '' : 'S'}
+                </button>
+              </div>
+            )}
+
             {/* ── RUTINA DE INGRESO ──────────────────────────────────── */}
             <button
               type="button"

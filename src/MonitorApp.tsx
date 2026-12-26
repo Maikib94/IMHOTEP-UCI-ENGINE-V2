@@ -59,6 +59,9 @@ var MonitorApp: React.FC = function () {
   var spd              = useTimeStore(s => s.speedMultiplier);
   var wt               = usePatientStore(s => s.vitals.weight);
   var isVentConnected  = usePatientStore(s => s.isVentilatorConnected);
+  // El pedido del control diario llega a medianoche y hay que verlo sin tener
+  // el panel de laboratorio abierto: de ahi el aviso sobre el boton LAB.
+  const dailyLabPending = usePatientStore(s => s.dailyLabRequest?.state === 'pendiente');
   // 1.E: diagnosis derivado automáticamente por RespiratoryEngine (Berlin/Global 2023)
   var ardsDx           = usePathologyStore(s => s.ards.diagnosis);
   var bgDisplayed      = useGlycemicStore(s => s.bgDisplayed);
@@ -266,7 +269,23 @@ var MonitorApp: React.FC = function () {
             <button type="button" key={x} onClick={() => useTimeStore.getState().setSpeed(x)} style={{ background: spd === x ? '#1d4ed8' : '#1a2236', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 4, color: '#fff', fontFamily: MONO, fontWeight: 700, fontSize: '0.5rem', padding: '3px 6px', cursor: 'pointer' }}>{x}x</button>
           ))}
           <EmergencyActions onOpenPalette={() => setShowPalette(true)} />
-          <button type="button" onClick={() => setShowLab(true)} style={{ background: '#4c1d95', border: '1px solid rgba(167,139,250,0.3)', borderRadius: 4, color: '#c4b5fd', fontWeight: 700, fontSize: '0.55rem', padding: '3px 8px', cursor: 'pointer', marginLeft: 2 }}>LAB</button>
+          <button
+            type="button"
+            onClick={() => setShowLab(true)}
+            title={dailyLabPending ? 'Control diario pendiente de pedir' : undefined}
+            style={{
+              background: dailyLabPending ? '#78350f' : '#4c1d95',
+              border: dailyLabPending
+                ? '1px solid rgba(251,191,36,0.65)'
+                : '1px solid rgba(167,139,250,0.3)',
+              borderRadius: 4,
+              color: dailyLabPending ? '#fbbf24' : '#c4b5fd',
+              fontWeight: 700, fontSize: '0.55rem', padding: '3px 8px',
+              cursor: 'pointer', marginLeft: 2,
+            }}
+          >
+            {dailyLabPending ? '● LAB' : 'LAB'}
+          </button>
           {isVentConnected && (
             <button type="button" onClick={() => setShowVent(true)} style={{ background: '#0a2a0a', border: '1px solid rgba(52,211,153,0.4)', borderRadius: 4, color: '#34d399', fontWeight: 700, fontSize: '0.55rem', padding: '3px 8px', cursor: 'pointer', marginLeft: 2 }}>ARM</button>
           )}
