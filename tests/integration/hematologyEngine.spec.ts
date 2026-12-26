@@ -18,6 +18,7 @@ import { useCRRTStore }         from '../../src/store/useCRRTStore';
 import { HematologyEngine }     from '../../src/core/HematologyEngine';
 import { interpretHemato }      from '../../src/core/hematoInterpretation';
 import { ALL_SCENARIOS }        from '../../src/scenarios';
+import { NeuroEngine }          from '../../src/core/NeuroEngine';
 
 /** Avanza el motor `seconds`.
  *
@@ -31,6 +32,19 @@ function run(seconds: number, step = 1) {
   const eng = HematologyEngine.getInstance();
   const n = Math.max(1, Math.round(seconds / step));
   for (let i = 0; i < n; i++) eng.update(step);
+}
+
+/** Avanza el motor Y el neurologico: mide el Glasgow que VE el usuario.
+ *
+ *  El Glasgow no lo escribe este motor. NeuroEngine lo escribe en absoluto y
+ *  redondeado al final de cada tick, restando las penalizaciones que publican
+ *  los demas dominios. Mirar v.gcs sin correr NeuroEngine mide lo que el motor
+ *  apunta, no lo que la pantalla muestra. */
+function runVisible(seconds: number, step = 1) {
+  const eng   = HematologyEngine.getInstance();
+  const neuro = NeuroEngine.getInstance();
+  const n = Math.max(1, Math.round(seconds / step));
+  for (let i = 0; i < n; i++) { eng.update(step); neuro.update(step); }
 }
 
 const H = 3600;
@@ -56,6 +70,7 @@ beforeEach(() => {
   usePatientStore.getState().resetFluidTracking();
   useCRRTStore.getState().resetCRRT();
   HematologyEngine.getInstance().reset();
+  NeuroEngine.getInstance().reset();
 });
 
 describe('PTT — consumo plaquetario con coagulación intacta', () => {
@@ -94,9 +109,12 @@ describe('PTT — consumo plaquetario con coagulación intacta', () => {
 
   it('la microtrombosis baja el Glasgow y sube la creatinina', () => {
     startCrisis('ptt');
-    run(6 * H, 5);
+    runVisible(6 * H, 5);
     expect(hemato().microthrombosis).toBeGreaterThan(0.5);
     expect(vitals().gcs).toBeLessThan(13);
+    // Y entero: el incremento fraccionario lo sacaba en pantalla como
+    // 12.000048611111112.
+    expect(Number.isInteger(vitals().gcs)).toBe(true);
     expect(vitals().creatinine).toBeGreaterThan(1.3);
   });
 
@@ -148,15 +166,22 @@ describe('PTT — consumo plaquetario con coagulación intacta', () => {
     // La lección entera del caso. Dos pacientes idénticos; a uno se le
     // transfunde el pool de aféresis que el recuento parece pedir.
     startCrisis('ptt');
-    run(6 * H, 5);
+    runVisible(6 * H, 5);
     const microAntes = hemato().microthrombosis;
     const gcsAntes   = vitals().gcs;
+    const penAntes   = usePatientStore.getState().gcsPenalties.hematologic ?? 0;
 
     usePatientStore.getState().administerFluid('platelets', 250);
-    run(2 * H, 2);
+    runVisible(2 * H, 2);
 
     expect(hemato().microthrombosis).toBeGreaterThan(microAntes);
-    expect(vitals().gcs).toBeLessThan(gcsAntes);
+    // La depresión que este dominio impone sobre el Glasgow aumenta. Se mide
+    // en la penalización y no en v.gcs porque el Glasgow en pantalla es
+    // entero: un empeoramiento de décimas es real y no mueve el número
+    // redondeado. Lo que no puede pasar es que el paciente MEJORE.
+    const penDespues = usePatientStore.getState().gcsPenalties.hematologic ?? 0;
+    expect(penDespues).toBeGreaterThan(penAntes);
+    expect(vitals().gcs).toBeLessThanOrEqual(gcsAntes);
   });
 
   it('y además apenas sube el recuento, porque se consumen', () => {

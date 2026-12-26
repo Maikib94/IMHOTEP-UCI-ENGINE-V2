@@ -136,7 +136,16 @@ export class NeuroEngine {
     else if (currentICP > 30) icpPen = 5;
     else if (currentICP > 20) icpPen = 2;
 
-    const gcsTgt = Math.max(GCS_MIN, gcsFromMAP - spo2Pen - sedPen - icpPen);
+    // 5. Penalizaciones de otros dominios (postictal de la eclampsia,
+    //    microtrombosis cerebral de la PTT...). Entran por aqui y no como un
+    //    incremento sobre v.gcs: este motor escribe el Glasgow en absoluto
+    //    cada tick, asi que un incremento aplicado despues se borraba al
+    //    siguiente —la eclampsia convulsionaba marcando 15— y ademas lo
+    //    dejaba fraccionario en pantalla.
+    const externalPen = Object.values(usePatientStore.getState().gcsPenalties)
+      .reduce((a, b) => a + (isFinite(b) ? Math.max(0, b) : 0), 0);
+
+    const gcsTgt = Math.max(GCS_MIN, gcsFromMAP - spo2Pen - sedPen - icpPen - externalPen);
 
     if (Math.abs(this.gcsFloat - v.gcs) > 3) this.gcsFloat = v.gcs;
     this.gcsFloat = Math.max(GCS_MIN, Math.min(GCS_MAX,
@@ -144,7 +153,7 @@ export class NeuroEngine {
     ));
     const newGCS = Math.round(this.gcsFloat);
 
-    // 5. Pupilas
+    // 6. Pupilas
     let pupilState: PupilState;
     if      (pd.sedation >= SED_MILD) pupilState = 'miotic';
     else if (currentICP > 30)         pupilState = 'unreactive'; // herniación

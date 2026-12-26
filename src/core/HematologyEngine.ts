@@ -103,7 +103,6 @@ export class HematologyEngine {
   /** Contribucion propia ya aplicada a variables de OTROS motores. */
   private appliedK  = 0;
   private appliedCr = 0;
-  private appliedGcs = 0;
   /** Unidades de producto vistas en el tick anterior. */
   private lastPlateletUnits = 0;
   private lastCryoUnits     = 0;
@@ -117,7 +116,7 @@ export class HematologyEngine {
   public reset(): void {
     this.appliedK = 0;
     this.appliedCr = 0;
-    this.appliedGcs = 0;
+    usePatientStore.getState().setGcsPenalty('hematologic', 0);
     this.lastPlateletUnits = 0;
     this.lastCryoUnits = 0;
     this.lastFfpUnits = 0;
@@ -463,14 +462,20 @@ export class HematologyEngine {
     const wantCr = burdenTls * (1.6 + Math.max(0, nextUric - 8) * 0.06 + caPhosInsult)
                  + microthrombi * 1.1;
     // Glasgow: la microtrombosis cerebral es lo que pone en coma a la PTT.
-    const wantGcs = -microthrombi * 7.5;
+    // Va por el canal de penalizaciones y no como incremento sobre v.gcs:
+    // NeuroEngine escribe el Glasgow en absoluto al final de cada tick, de
+    // modo que el incremento se borraba al siguiente y la PTT entraba en coma
+    // sin que la pantalla lo mostrase nunca. De paso, el Glasgow vuelve a ser
+    // entero: el incremento fraccionario era lo que lo sacaba en pantalla
+    // como 12.000048611111112.
+    const gcsPenalty = microthrombi * 7.5;
 
     const dK   = wantK   - this.appliedK;
     const dCr  = wantCr  - this.appliedCr;
-    const dGcs = wantGcs - this.appliedGcs;
     this.appliedK   = wantK;
     this.appliedCr  = wantCr;
-    this.appliedGcs = wantGcs;
+    usePatientStore.getState().setGcsPenalty(
+      'hematologic', clamp(0, 12, gcsPenalty));
 
     usePatientStore.getState().updateVitals({
       plateletsK:      clamp(1, 900, nextPlt),
@@ -487,9 +492,6 @@ export class HematologyEngine {
       ancK:            nextAnc,
       kPlasma:         clamp(1.5, 9.0, v.kPlasma    + dK),
       creatinine:      clamp(0.2, 15,  v.creatinine + dCr),
-      // Sin redondear: el paso por tick es de centesimas y Math.round lo
-      // devolveria al valor de partida en cada iteracion.
-      gcs:             clamp(3, 15, v.gcs + dGcs),
     });
 
     // El patch se omite cuando nada ha cambiado de forma apreciable. No es una

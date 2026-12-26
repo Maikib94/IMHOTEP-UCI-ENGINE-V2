@@ -13,6 +13,7 @@ import { usePatientStore }      from '../../src/store/usePatientStore';
 import { usePathologyStore }    from '../../src/store/usePathologyStore';
 import { usePharmacologyStore } from '../../src/store/usePharmacologyStore';
 import { ObstetricEngine, MG_THERAPEUTIC, MG_TOXICITY } from '../../src/core/ObstetricEngine';
+import { NeuroEngine }        from '../../src/core/NeuroEngine';
 import { ALL_SCENARIOS }        from '../../src/scenarios';
 import { DRUG_CATALOG }        from '../../src/store/usePharmacologyStore';
 
@@ -21,6 +22,20 @@ function run(seconds: number, step = 1) {
   const eng = ObstetricEngine.getInstance();
   const n = Math.max(1, Math.round(seconds / step));
   for (let i = 0; i < n; i++) eng.update(step);
+}
+
+/** Avanza el motor Y el neurologico: mide lo que VE el usuario.
+ *
+ *  El Glasgow no lo escribe este motor. NeuroEngine lo escribe en absoluto y
+ *  redondeado al final de cada tick, restando las penalizaciones que publican
+ *  los demas dominios. Una prueba que mire v.gcs sin correr NeuroEngine mide
+ *  lo que el motor apunta, no lo que la pantalla muestra — y esa fue
+ *  exactamente la razon de que la eclampsia convulsionara marcando 15. */
+function runVisible(seconds: number, step = 1) {
+  const eng   = ObstetricEngine.getInstance();
+  const neuro = NeuroEngine.getInstance();
+  const n = Math.max(1, Math.round(seconds / step));
+  for (let i = 0; i < n; i++) { eng.update(step); neuro.update(step); }
 }
 
 const H = 3600;
@@ -44,6 +59,7 @@ beforeEach(() => {
   usePharmacologyStore.getState().resetAll();
   usePatientStore.getState().setHemorrhageRate(0);
   ObstetricEngine.getInstance().reset();
+  NeuroEngine.getInstance().reset();
 });
 
 describe('Lección 1 — el sulfato de magnesio NO es antihipertensivo', () => {
@@ -303,13 +319,35 @@ describe('Eclampsia — las convulsiones existen y el magnesio las suprime', () 
   it('la convulsión deja estado postictal: el Glasgow cae y se recupera', () => {
     // Con magnesio en rango, porque sin él vuelve a convulsionar y el Glasgow
     // no llega a recuperarse — que es, de hecho, el cuadro clínico.
+    //
+    // Se mide con NeuroEngine corriendo: el Glasgow es suyo. Esta prueba
+    // pasaba mirando v.gcs sin él, y mientras tanto la paciente convulsionaba
+    // en pantalla marcando 15, porque NeuroEngine reescribía el valor al tick
+    // siguiente.
     startCase('eclampsia', 0.88, { magnesiumMgdL: 5.5 });
-    run(30, 1);
+    runVisible(30, 1);
     const gcsPostictal = vitals().gcs;
     expect(gcsPostictal).toBeLessThan(13);
+    // Y entero: el incremento fraccionario sacaba 12.000048611111112 en
+    // pantalla.
+    expect(Number.isInteger(gcsPostictal)).toBe(true);
 
-    run(15 * 60, 2);
+    runVisible(15 * 60, 2);
     expect(vitals().gcs).toBeGreaterThan(gcsPostictal + 3);
+  });
+
+  it('el postictal sobrevive al motor neurológico, que es quien escribe el Glasgow', () => {
+    // La regresión de verdad: sin magnesio la paciente convulsiona una y otra
+    // vez. Antes, el Glasgow se quedaba clavado en 15 mientras el contador de
+    // convulsiones subía.
+    startCase('eclampsia', 0.88, { magnesiumMgdL: 2.0 });
+    let minGcs = 15;
+    for (let i = 0; i < 90; i++) {
+      runVisible(60, 2);
+      minGcs = Math.min(minGcs, vitals().gcs);
+    }
+    expect(obs().seizureCount).toBeGreaterThan(1);
+    expect(minGcs).toBeLessThan(12);
   });
 });
 
