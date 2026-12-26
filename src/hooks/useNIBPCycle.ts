@@ -26,6 +26,10 @@ export function useNIBPCycle(): void {
       if (!procedures.nibp.enabled) return;
 
       const intervalSec = procedures.nibp.intervalMinutes * 60;
+      // Cargar un caso reinicia el reloj simulado. Sin esto, la referencia se
+      // quedaba en el instante del caso anterior y el primer ciclo del nuevo
+      // tardaba en llegar lo que el reloj tardara en volver a pasar por ahi.
+      if (simulatedElapsed < lastCycleRef.current) lastCycleRef.current = 0;
       const sinceLast   = simulatedElapsed - lastCycleRef.current;
 
       if (sinceLast >= intervalSec) {

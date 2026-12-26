@@ -43,7 +43,10 @@ function rassTextClass(r: number): string {
   return 'text-red-400';
 }
 
-function decomposeGCS(gcs: number): { E: number; V: number; M: number } {
+function decomposeGCS(gcsRaw: number): { E: number; V: number; M: number } {
+  // Se redondea en la puerta: las comparaciones de abajo son exactas, asi que
+  // un Glasgow con decimales caia por todas ellas.
+  const gcs = Math.round(gcsRaw);
   if (gcs >= 15) return { E: 4, V: 5, M: 6 };
   if (gcs === 14) return { E: 4, V: 4, M: 6 };
   if (gcs === 13) return { E: 3, V: 4, M: 6 };
@@ -102,7 +105,7 @@ export default function NeuroScalesPanel() {
         <div className="flex justify-between items-center mb-1.5">
           <span className="text-[0.55rem] font-bold text-slate-400 uppercase tracking-wider">GCS</span>
           <span className={`text-xs font-black font-mono ${gcs <= 8 ? 'text-red-400' : gcs <= 12 ? 'text-yellow-400' : 'text-cyan-400'}`}>
-            {gcs}/15
+            {Math.round(gcs)}/15
           </span>
         </div>
         <div className="grid grid-cols-3 gap-1.5">

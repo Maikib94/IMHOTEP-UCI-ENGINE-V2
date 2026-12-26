@@ -89,7 +89,7 @@ export default function DiureticControls() {
           <div className={`text-sm font-black font-mono ${uo < 0.5 ? 'text-red-400' : uo > 3 ? 'text-yellow-400' : 'text-cyan-300'}`}>
             {uo.toFixed(1)} <span className="text-[0.5rem] text-slate-400">mL/kg/h</span>
           </div>
-          <div className="text-[0.42rem] text-slate-500 mt-0.5">{uoMlH} mL/h (70 kg ref.)</div>
+          <div className="text-[0.42rem] text-slate-500 mt-0.5">{uoMlH} mL/h ({Math.round(weight)} kg)</div>
         </div>
         <div
           className="flex-1 bg-[#0f172a] rounded-lg border p-2 text-center transition-all"

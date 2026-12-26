@@ -128,10 +128,15 @@ export default function VitalSignsPanel() {
   const nibpCountdown = useMemo(() => {
     if (!useNIBP || !nibpSample) return null;
     const intervalS = procedures.nibp.intervalMinutes * 60;
-    const elapsed   = currentSimS - nibpSample.capturedAtSimS;
-    const remaining = Math.max(0, intervalS - elapsed);
+    // El tiempo simulado es un numero con decimales y la muestra puede venir
+    // de antes de que el reloj se reiniciara al cargar el caso, de modo que
+    // transcurrido puede salir negativo. Sin acotarlo por los dos lados, la
+    // cuenta atras contaba desde un punto inventado; sin redondear, salia
+    // como "4:42.470833333333985".
+    const elapsed   = Math.max(0, currentSimS - nibpSample.capturedAtSimS);
+    const remaining = Math.max(0, Math.min(intervalS, intervalS - elapsed));
     const mm = Math.floor(remaining / 60);
-    const ss = remaining % 60;
+    const ss = Math.floor(remaining % 60);
     return `${mm}:${String(ss).padStart(2, '0')}`;
   }, [useNIBP, nibpSample, currentSimS, procedures.nibp.intervalMinutes]);
 
@@ -246,7 +251,7 @@ export default function VitalSignsPanel() {
           {spo2Art.state === 'normal' && <span className="text-[10px] opacity-40 ml-1">%</span>}
         </div>
         <div className={`text-[10px] uppercase font-mono mt-1 transition-colors duration-300 leading-none ${spo2Art.colorClass} ${spo2Art.state !== 'normal' ? 'opacity-90 font-bold' : 'opacity-50 font-normal'}`}>
-          {spo2Art.state !== 'normal' ? spo2Art.unit : `PI: ${pi}`}
+          {spo2Art.state !== 'normal' ? spo2Art.unit : `PI: ${pi.toFixed(2)}`}
         </div>
       </VitalCard>
 
@@ -343,7 +348,7 @@ export default function VitalSignsPanel() {
         <div>
           <div className="text-[0.65rem] font-bold text-gray-400 leading-none mb-1">SOFA Score</div>
           <div className="text-[0.55rem] text-gray-500 leading-none">
-            GCS:{gcs} │ SpO2:{dv.spo2Real}% │ MAP:{fmtV(map, 20, 180)}
+            GCS:{Math.round(gcs)} │ SpO2:{dv.spo2Real}% │ MAP:{fmtV(map, 20, 180)}
           </div>
         </div>
         <div className={`text-3xl font-black leading-none ${MONO_CLASS} ${sofaTextClass}`}>
