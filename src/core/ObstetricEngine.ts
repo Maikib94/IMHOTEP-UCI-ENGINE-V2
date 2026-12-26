@@ -111,17 +111,24 @@ export class ObstetricEngine {
   //   motor mueve es baseSvr, que es lo que aquel lee. Lo mismo vale para la
   //   frecuencia respiratoria, que RespiratoryEngine deriva del ciclo
   //   ventilatorio: la depresion por magnesio va por el indice de depresion
-  //   respiratoria que ya alimentan los farmacos. El Glasgow si admite el
-  //   incremento, porque NeuroEngine solo lo escribe en una rama concreta.
+  //   respiratoria que ya alimentan los farmacos.
+  //
+  //   El Glasgow es el mismo caso, y durante un tiempo este motor lo trato
+  //   como la excepcion: le aplicaba el incremento creyendo que NeuroEngine
+  //   solo lo escribia en una rama concreta. Lo escribe en TODAS, en absoluto
+  //   y redondeado, al final de cada tick. El resultado era que la paciente
+  //   convulsionaba —el contador subia— con el Glasgow marcando 15 en
+  //   pantalla, y que entre convulsion y convulsion el estado postictal no se
+  //   veia nunca. Ahora la depresion postictal se publica como penalizacion
+  //   en el canal que NeuroEngine lee junto a las suyas.
   private appliedSvr = 0;
-  private appliedGcs = 0;
   /** Tasa de hemorragia que este motor impuso por ultima vez. */
   private lastBleedRate = 0;
 
   public reset(): void {
     this.appliedSvr = 0;
-    this.appliedGcs = 0;
     this.lastBleedRate = 0;
+    usePatientStore.getState().setGcsPenalty('obstetric', 0);
   }
 
   public update(dtSeconds: number): void {
@@ -187,7 +194,8 @@ export class ObstetricEngine {
 
     // Contribuciones a variables ajenas, recalculadas cada tick desde cero.
     let wantSvr = 0;
-    let wantGcs = 0;
+    /** Puntos de Glasgow que este dominio resta, en positivo. */
+    let gcsPenalty = 0;
     let bleedRate = 0;
 
     if (active && obs.subtype === 'hpp_atonia') {
@@ -230,7 +238,7 @@ export class ObstetricEngine {
         // Colapso cardiovascular, no hipertension: es el cuadro opuesto, y se
         // expresa como vasoplejia — resistencias por los suelos.
         wantSvr = -620 * sev;
-        wantGcs = -5 * sev;
+        gcsPenalty = 5 * sev;
       } else {
         //   El magnesio NO esta en esta cuenta, y esa ausencia es la leccion:
         //   baja el riesgo convulsivo, no la presion. El labetalol y la
@@ -269,7 +277,7 @@ export class ObstetricEngine {
         //   Es lo que hace que la eclampsia se vea, y no solo se cuente.
         if (sinceSeizure < 600) {
           const recovery = sinceSeizure / 600;
-          wantGcs = -7 * (1 - recovery);
+          gcsPenalty = 7 * (1 - recovery);
         }
       }
     }
@@ -296,15 +304,16 @@ export class ObstetricEngine {
     // Incremento respecto a lo ya aportado: idempotente, y no borra lo que el
     // motor dueño de cada variable acaba de calcular.
     const dSvr = wantSvr - this.appliedSvr;
-    const dGcs = wantGcs - this.appliedGcs;
     this.appliedSvr = wantSvr;
-    this.appliedGcs = wantGcs;
+
+    // El Glasgow va por el canal de penalizaciones, no como incremento: lo
+    // escribe NeuroEngine, en absoluto y redondeado, al final de cada tick.
+    usePatientStore.getState().setGcsPenalty('obstetric', clamp(0, 12, gcsPenalty));
 
     usePatientStore.getState().updateVitals({
       reflexes: clamp(0, 4, nextReflexes),
       // La presion sale sola del gasto por estas resistencias.
       baseSvr:  clamp(300, 3200, (v.baseSvr ?? 1295) + dSvr),
-      gcs:      clamp(3, 15, (v.gcs ?? 15) + dGcs),
     });
 
     const next = {

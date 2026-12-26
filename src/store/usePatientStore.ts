@@ -619,6 +619,21 @@ interface PatientState {
   accordionExpanded: Record<string, boolean>;
   setAccordionExpanded: (id: string, expanded: boolean) => void;
   hemorrhageRate: number;
+  /** Depresion del Glasgow que aportan otros dominios, por dominio.
+   *
+   *  NeuroEngine escribe el Glasgow en ABSOLUTO cada tick (lo redondea y lo
+   *  mueve hacia su objetivo), de modo que un incremento aplicado por otro
+   *  motor despues se borra al tick siguiente y no se repone nunca: la
+   *  eclampsia convulsionaba con el Glasgow marcando 15 y la PTT entraba en
+   *  coma sin que la pantalla lo mostrase. Ademas esos incrementos eran
+   *  fraccionarios, y el Glasgow salia en pantalla como 12.000048611111112.
+   *
+   *  El canal correcto es este: cada dominio publica SU penalizacion, en
+   *  puntos de Glasgow y en positivo, y NeuroEngine la resta junto a las que
+   *  ya maneja (SpO2, sedacion, PIC). Asi el dueño de la variable sigue
+   *  siendo uno solo, el valor en pantalla sigue siendo entero y la
+   *  penalizacion no se pisa entre dominios. */
+  gcsPenalties: Record<string, number>;
   redBloodCellMass: number;
   crystalloidAccumulated: number;
   prbcUnitsGiven: number;
@@ -690,6 +705,8 @@ interface PatientState {
   // Core setters
   setBloodVolume: (v: number) => void;
   setHemorrhageRate: (v: number) => void;
+  /** Publica la penalizacion de Glasgow de un dominio, en puntos y positiva. */
+  setGcsPenalty: (source: string, points: number) => void;
   setRedBloodCellMass: (m: number) => void;
   setCrystalloidAccumulated: (v: number) => void;
   setInstantResults: (v: boolean) => void;
@@ -732,6 +749,7 @@ export const usePatientStore = create<PatientState>((set) => ({
     set(s => ({ accordionExpanded: { ...s.accordionExpanded, [id]: expanded } })),
   bloodVolume: BV_NORMAL,
   hemorrhageRate: 0,
+  gcsPenalties: {},
   redBloodCellMass: RBC_MASS_NORMAL,
   crystalloidAccumulated: 0,
   profile: null,
@@ -770,6 +788,15 @@ export const usePatientStore = create<PatientState>((set) => ({
 
   setBloodVolume: (v) => set({ bloodVolume: Math.max(0, v) }),
   setHemorrhageRate: (v) => set({ hemorrhageRate: Math.max(0, v) }),
+  // Se omite la escritura cuando el valor no cambia de forma apreciable: el
+  // CronosEngine corre a 240 ticks por segundo y un objeto nuevo por tick
+  // dispara un re-render de todo suscriptor del slice.
+  setGcsPenalty: (source, points) => set((s) => {
+    const next = Math.max(0, isFinite(points) ? points : 0);
+    const prev = s.gcsPenalties[source] ?? 0;
+    if (Math.abs(next - prev) < 1e-6) return s;
+    return { gcsPenalties: { ...s.gcsPenalties, [source]: next } };
+  }),
   setRedBloodCellMass: (m) => set({ redBloodCellMass: Math.max(0, m) }),
   setCrystalloidAccumulated: (v) => set({ crystalloidAccumulated: Math.max(0, v) }),
   setInstantResults: (v) => set({ instantResults: v }),
