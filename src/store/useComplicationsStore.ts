@@ -31,10 +31,13 @@ export type ComplicationId =
   | 'nav'                   // neumonia asociada a la ventilacion
   | 'bacteriemia_cvc'       // bacteriemia asociada a cateter venoso central
   | 'itu_sonda'             // infeccion urinaria asociada a sonda vesical
-  | 'hemorragia_digestiva'; // hemorragia digestiva por ulcera de estres
+  | 'hemorragia_digestiva'  // hemorragia digestiva por ulcera de estres
+  | 'colitis_cdiff';        // colitis por Clostridioides difficile
 
-/** El dispositivo que genera el riesgo. Sin dispositivo no hay riesgo. */
-export type ComplicationDevice = 'ventilador' | 'cvc' | 'sonda_vesical';
+/** Lo que genera el riesgo mientras esta puesto o en curso. Sin eso no hay
+ *  riesgo: tres son dispositivos y el cuarto es la exposicion a antibioticos de
+ *  amplio espectro, que es el factor dominante de la colitis por C. difficile. */
+export type ComplicationDevice = 'ventilador' | 'cvc' | 'sonda_vesical' | 'antibioticos';
 
 export type ComplicationPhase =
   | 'incubando'   // ya ocurrio, todavia no se manifiesta
@@ -60,6 +63,13 @@ export interface ComplicationSpec {
   cultureSites:     CultureSiteType[];
   /** Que se espera que haga el alumno, en una linea. */
   expectedAction:   string;
+  /** El germen de la complicacion pasa al slot de microbiologia y los cultivos
+   *  lo muestran. Falso cuando el diagnostico no es un cultivo, como la toxina
+   *  de C. difficile: ahi la complicacion no le pisa el germen al caso. */
+  occupiesCultureSlot: boolean;
+  /** Cuanta fiebre hace, relativo a su severidad. La colitis da mas
+   *  leucocitosis que fiebre. */
+  feverFactor:      number;
 }
 
 export const COMPLICATION_CATALOG: Record<ComplicationId, ComplicationSpec> = {
@@ -75,6 +85,8 @@ export const COMPLICATION_CATALOG: Record<ComplicationId, ComplicationSpec> = {
     pathogens: ['paeru_mdr', 'acinetobacter_xdr', 'kpneumo_esbl', 'saureus_mrsa'],
     cultureSites: ['tracheal_secretion', 'bal', 'blood_peripheral_1'],
     expectedAction: 'Cultivo de secreción traqueal o LBA y antibiótico que cubra germen nosocomial',
+    occupiesCultureSlot: true,
+    feverFactor: 1,
   },
   bacteriemia_cvc: {
     id: 'bacteriemia_cvc',
@@ -88,6 +100,8 @@ export const COMPLICATION_CATALOG: Record<ComplicationId, ComplicationSpec> = {
     pathogens: ['saureus_mrsa', 'kpneumo_esbl', 'candida_albicans', 'efaecium_vre'],
     cultureSites: ['blood_peripheral_1', 'blood_peripheral_2', 'retroculture_cvc'],
     expectedAction: 'Hemocultivos de dos sitios, retrocultivo y retirar el catéter',
+    occupiesCultureSlot: true,
+    feverFactor: 1,
   },
   itu_sonda: {
     id: 'itu_sonda',
@@ -101,6 +115,8 @@ export const COMPLICATION_CATALOG: Record<ComplicationId, ComplicationSpec> = {
     pathogens: ['ecoli_wild', 'kpneumo_esbl', 'candida_albicans', 'paeru_mdr'],
     cultureSites: ['urine_catheter', 'blood_peripheral_1'],
     expectedAction: 'Urocultivo por sonda y retirar la sonda si ya no hace falta',
+    occupiesCultureSlot: true,
+    feverFactor: 1,
   },
   hemorragia_digestiva: {
     id: 'hemorragia_digestiva',
@@ -114,6 +130,32 @@ export const COMPLICATION_CATALOG: Record<ComplicationId, ComplicationSpec> = {
     pathogens: [],
     cultureSites: [],
     expectedAction: 'Protección gástrica, reponer volumen y controlar la hemoglobina',
+    occupiesCultureSlot: false,
+    feverFactor: 0,
+  },
+  colitis_cdiff: {
+    id: 'colitis_cdiff',
+    label: 'Colitis por Clostridioides difficile',
+    short: 'Colitis por C. difficile',
+    infecciosa: true,
+    device: 'antibioticos',
+    // 1.5 por cada 1000 dias de antibiotico de amplio espectro. La incidencia
+    // hospitalaria ronda 7 por cada 10.000 dias-paciente y sube varias veces
+    // bajo antibioticos de amplio espectro; contada por dia de exposicion da
+    // cerca del 1.5% en un curso de diez dias, que es lo que se ve en UCI.
+    // Ref: Magill SS, NEJM 2014; Brown KA, Antimicrob Agents Chemother 2013.
+    hazardPerDay: 0.0015,
+    // Hacen falta unos dias de exposicion: antes de eso practicamente no pasa.
+    minDeviceHours: 72,
+    // Aparece dias despues, no horas: la microbiota tarda en perderse.
+    incubationHours: [24, 72],
+    pathogens: ['cdifficile'],
+    cultureSites: ['stool_cdiff'],
+    expectedAction: 'Toxina en materia fecal, vancomicina oral y suspender el antibiótico que la desencadenó',
+    // El diagnostico es la toxina, no un cultivo: no le pisa el germen al caso.
+    occupiesCultureSlot: false,
+    // Da mucha leucocitosis y poca fiebre, que es justamente lo que la delata.
+    feverFactor: 0.5,
   },
 };
 
@@ -172,7 +214,7 @@ interface ComplicationsState {
 }
 
 const ZERO_HAZARDS = (): Record<ComplicationId, number> => ({
-  nav: 0, bacteriemia_cvc: 0, itu_sonda: 0, hemorragia_digestiva: 0,
+  nav: 0, bacteriemia_cvc: 0, itu_sonda: 0, hemorragia_digestiva: 0, colitis_cdiff: 0,
 });
 
 /** El log no crece sin límite: una clase larga no necesita más que esto. */

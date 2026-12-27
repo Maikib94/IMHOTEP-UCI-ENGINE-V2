@@ -15,6 +15,7 @@ import { useComplicationsStore } from '../../src/store/useComplicationsStore';
 import { useTimeStore }          from '../../src/store/useTimeStore';
 import { ComplicationsEngine }   from '../../src/core/ComplicationsEngine';
 import { ThermoEngine }          from '../../src/core/ThermoEngine';
+import { MicrobiologyEngine }    from '../../src/core/MicrobiologyEngine';
 import { seedAll }               from '../../src/core/rng';
 import type { ComplicationId, ActiveComplication } from '../../src/store/useComplicationsStore';
 
@@ -73,6 +74,28 @@ function inyectar(id: ComplicationId, pathogenId: string | null, severity = 0): 
 
 const riesgo = (id: ComplicationId) => comp().hazardPerDay[id];
 
+/** Como run(), pero ademas madura los cultivos: lo necesitan las pruebas de
+ *  la toxina de C. difficile. */
+function runConMicro(seconds: number, step = STEP) {
+  const e = engine();
+  const t = ThermoEngine.getInstance();
+  const m = MicrobiologyEngine.getInstance();
+  const from = useTimeStore.getState().simulatedElapsed;
+  for (let s = from; s < from + seconds; s += step) {
+    useTimeStore.setState({ simulatedElapsed: s + step });
+    m.update(step);
+    e.update(step);
+    t.update(step);
+  }
+}
+
+/** Deja al paciente con un antibiotico de amplio espectro andando, que es lo
+ *  que hace correr el riesgo de la colitis. */
+function conAntibiotico(id: string) {
+  useMicrobiologyStore.getState().startAntibiotic(
+    id, useTimeStore.getState().simulatedElapsed);
+}
+
 describe('el riesgo de complicarse', () => {
   beforeEach(() => { pacienteEnUci(); });
 
@@ -122,6 +145,34 @@ describe('el riesgo de complicarse', () => {
       'pantoprazole', 40, useTimeStore.getState().simulatedElapsed, 'iv');
     run(600, 600);
     expect(riesgo('hemorragia_digestiva')).toBeCloseTo(sinProfilaxis * 0.25, 6);
+  });
+
+  it('la colitis no corre riesgo sin antibióticos de amplio espectro', () => {
+    run(6 * DAY, 600);
+    expect(riesgo('colitis_cdiff')).toBe(0);
+  });
+
+  it('la colitis empieza a correr riesgo recién pasados los tres días de antibiótico', () => {
+    conAntibiotico('pip_tazo');
+    run(2 * DAY, 600);
+    expect(riesgo('colitis_cdiff')).toBe(0);
+    run(2 * DAY, 600);
+    // 1.5 por cada 1000 dias de antibiotico de amplio espectro
+    expect(riesgo('colitis_cdiff')).toBeCloseTo(0.0015, 6);
+  });
+
+  it('la colitis sube con las clases de mayor riesgo y con el inhibidor de bomba', () => {
+    conAntibiotico('pip_tazo');
+    run(4 * DAY, 600);
+    const base = riesgo('colitis_cdiff');
+    conAntibiotico('meropenem');
+    run(600, 600);
+    // clase de alto riesgo x1.6 y dos de amplio espectro a la vez x1.3
+    expect(riesgo('colitis_cdiff')).toBeCloseTo(base * 1.6 * 1.3, 6);
+    usePharmacologyStore.getState().addBolusHistory(
+      'pantoprazole', 40, useTimeStore.getState().simulatedElapsed, 'iv');
+    run(600, 600);
+    expect(riesgo('colitis_cdiff')).toBeCloseTo(base * 1.6 * 1.3 * 1.4, 6);
   });
 
   it('vuelve a cero cuando se retira el dispositivo', () => {
@@ -269,6 +320,88 @@ describe('el curso de una complicación', () => {
     run(2 * H);
     expect(useMicrobiologyStore.getState().hiddenPathogenId).toBe('ecoli_wild');
     expect(activa('itu_sonda')!.pathogenVisible).toBe(true);
+  });
+
+  it('la colitis no le inventa un germen al caso ni se lo pisa', () => {
+    inyectar('colitis_cdiff', 'cdifficile');
+    runConMicro(6 * H);
+    expect(activa('colitis_cdiff')!.phase).not.toBe('incubando');
+    expect(usePathologyStore.getState().sepsis.isActive).toBe(true);
+    // La sepsis de la colitis no le asigna germen al caso: su diagnostico es la
+    // toxina, y un germen en el slot apareceria en los cultivos como el foco.
+    expect(useMicrobiologyStore.getState().hiddenPathogenId).toBeNull();
+    expect(activa('colitis_cdiff')!.pathogenVisible).toBe(false);
+  });
+
+  it('la toxina en materia fecal sale positiva solo si hay colitis', () => {
+    // Sin colitis: negativa.
+    useMicrobiologyStore.getState().orderCulture(
+      'stool_cdiff', useTimeStore.getState().simulatedElapsed);
+    runConMicro(5 * H);
+    const sinColitis = useMicrobiologyStore.getState().cultures
+      .find(c => c.siteType === 'stool_cdiff');
+    expect(sinColitis?.result?.isPositive).toBe(false);
+
+    // Con colitis: positiva y con el germen nombrado.
+    inyectar('colitis_cdiff', 'cdifficile');
+    runConMicro(2 * H);
+    useMicrobiologyStore.getState().orderCulture(
+      'stool_cdiff', useTimeStore.getState().simulatedElapsed);
+    runConMicro(5 * H);
+    const conColitis = [...useMicrobiologyStore.getState().cultures]
+      .reverse().find(c => c.siteType === 'stool_cdiff');
+    expect(conColitis?.result?.isPositive).toBe(true);
+    expect(conColitis?.result?.pathogenId).toBe('cdifficile');
+  });
+
+  it('la colitis cede con vancomicina oral y no con la intravenosa', () => {
+    const correr = (atb: string) => {
+      pacienteEnUci();
+      inyectar('colitis_cdiff', 'cdifficile');
+      run(2 * H);
+      const alPrincipio = activa('colitis_cdiff')!.severity;
+      useMicrobiologyStore.getState().startAntibiotic(
+        atb, useTimeStore.getState().simulatedElapsed);
+      run(24 * H);
+      return activa('colitis_cdiff')!.severity - alPrincipio;
+    };
+    // La vancomicina intravenosa no llega a la luz del colon: sigue empeorando.
+    expect(correr('vancomycin')).toBeGreaterThan(0);
+    // La oral es la primera linea: cede.
+    expect(correr('vancomycin_oral')).toBeLessThan(0);
+  });
+
+  it('la colitis hace menos fiebre que una infección del mismo tamaño', () => {
+    inyectar('colitis_cdiff', 'cdifficile');
+    run(8 * H);
+    const sevColitis = activa('colitis_cdiff')!.severity;
+    const fiebreColitis = usePatientStore.getState().tempOffsets['patologia'];
+
+    pacienteEnUci();
+    inyectar('itu_sonda', 'ecoli_wild');
+    run(8 * H);
+    const sevItu = activa('itu_sonda')!.severity;
+    const fiebreItu = usePatientStore.getState().tempOffsets['patologia'];
+
+    expect(fiebreColitis).toBeGreaterThan(0);
+    expect(fiebreColitis / sevColitis).toBeLessThan(fiebreItu / sevItu);
+  });
+
+  it('suspender el antibiótico acelera la mejoría de la colitis', () => {
+    const correr = (suspender: boolean) => {
+      pacienteEnUci();
+      conAntibiotico('meropenem');
+      inyectar('colitis_cdiff', 'cdifficile');
+      run(2 * H);
+      useMicrobiologyStore.getState().startAntibiotic(
+        'vancomycin_oral', useTimeStore.getState().simulatedElapsed);
+      if (suspender) useMicrobiologyStore.getState().stopAntibiotic('meropenem');
+      run(12 * H);
+      return activa('colitis_cdiff')!.severity;
+    };
+    const siguiendo = correr(false);
+    const suspendido = correr(true);
+    expect(suspendido).toBeLessThan(siguiendo);
   });
 
   it('no le pisa el germen al que ya traía el caso desde el ingreso', () => {

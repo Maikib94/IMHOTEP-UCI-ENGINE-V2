@@ -66,14 +66,16 @@ export type CultureSiteType =
   | 'viral_panel_resp'       // Panel viral resp: Influenza A/B, RSV, SARS-CoV-2, Parainfluenza, hMPV, Adenovirus
   // ── 9. Urocultivo ────────────────────────────────────────────────────────
   | 'urine_catheter'         // Urocultivo por sonda Foley (técnica aséptica)
-  | 'urine_midstream';       // Urocultivo chorro medio (sin sonda)
+  | 'urine_midstream'        // Urocultivo chorro medio (sin sonda)
+  // ── 10. Materia fecal (Clostridioides difficile) ──────────────────────────
+  | 'stool_cdiff';           // GDH + toxina A/B y PCR toxigénica en materia fecal
 
 
 // ─── Especificación de Sitio de Cultivo ──────────────────────────────────────
 export interface CultureSiteSpec {
   id:              CultureSiteType;
   displayName:     string;
-  category:        'hemoculture' | 'catheter_retro' | 'catheter_tip' | 'csf' | 'body_fluid' | 'respiratory' | 'molecular' | 'viral' | 'urology';
+  category:        'hemoculture' | 'catheter_retro' | 'catheter_tip' | 'csf' | 'body_fluid' | 'respiratory' | 'molecular' | 'viral' | 'urology' | 'stool';
   turnaroundHours: number;       // Horas simuladas para resultado
   requiresCatheterRemoval: boolean;
   additionalTests: string[];     // Exámenes adicionales incluidos
@@ -246,6 +248,17 @@ export const CULTURE_SITE_CATALOG: Record<CultureSiteType, CultureSiteSpec> = {
     additionalTests: ['Gram orina', 'Sedimento urinario', 'Antibiograma completo'],
     quantitative: true, isBundleItem: false, icon: '🧫',
   },
+  // ── Materia fecal ─────────────────────────────────────────────────────────
+  //   Algoritmo en dos pasos: GDH (sensible, no distingue portador) + toxina
+  //   A/B (especifica, poco sensible). Discordantes se resuelven por PCR
+  //   toxigenica. La PCR sola no distingue colonizacion de enfermedad, asi que
+  //   sin diarrea no se pide. Ref: IDSA/SHEA 2021 (actualizacion 2017).
+  stool_cdiff: {
+    id: 'stool_cdiff', displayName: 'C. difficile en materia fecal',
+    category: 'stool', turnaroundHours: 3, requiresCatheterRemoval: false,
+    additionalTests: ['GDH (antígeno)', 'Toxina A/B (EIA)', 'PCR toxigénica si discordan'],
+    quantitative: false, isBundleItem: false, icon: '🧪',
+  },
 };
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -324,6 +337,28 @@ export const PATHOGEN_CATALOG: Record<string, PathogenDef> = {
       colistin:         { sensitivity: 'S', mic: 0.5,   breakpointS: 2,   breakpointR: 4   },
       vancomycin:       { sensitivity: 'INTRINSEC_R', mic: 512, breakpointS: 2, breakpointR: 4, mechanism: 'Membrana externa Gram-negativa' },
       metronidazole:    { sensitivity: 'INTRINSEC_R', mic: 128, breakpointS: 8, breakpointR: 32, mechanism: 'E. coli es aerobio facultativo — limitada eficacia' },
+    },
+  },
+
+  // ─── Clostridioides difficile ─────────────────────────────────────────────
+  //   La via importa mas que el antibiograma: la vancomicina intravenosa no
+  //   llega a la luz del colon, y por eso no sirve. Ref: IDSA/SHEA 2021.
+  cdifficile: {
+    id: 'cdifficile', displayName: 'C. difficile (toxigénico)',
+    gramStain: 'positive', phenotype: 'wild',
+    typicalSource: 'Colitis asociada a antibióticos',
+    resistanceMechs: [],
+    gramStainDesc: 'Bacilos Gram+ esporulados anaerobios — no se informa por Gram de materia fecal',
+    sensitivities: {
+      vancomycin_oral: { sensitivity: 'S', mic: 1, breakpointS: 2, breakpointR: 8,
+        clinicalNote: 'Primera línea: 125mg VO c/6h × 10 días (IDSA/SHEA 2021).' },
+      fidaxomicin:     { sensitivity: 'S', mic: 0.25, breakpointS: 0.5, breakpointR: 2,
+        clinicalNote: 'Primera línea preferida: menos recurrencias que vancomicina VO.' },
+      metronidazole:   { sensitivity: 'S', mic: 1, breakpointS: 2, breakpointR: 8,
+        clinicalNote: 'Solo si no hay vancomicina VO ni fidaxomicina (IDSA/SHEA 2021).' },
+      vancomycin:      { sensitivity: 'R', mic: 999, breakpointS: 2, breakpointR: 8,
+        mechanism: 'No alcanza la luz colónica por vía intravenosa',
+        clinicalNote: '⚠️ La vancomicina IV no trata la colitis por C. difficile: tiene que ser por vía oral o por sonda.' },
     },
   },
 
@@ -972,6 +1007,35 @@ export const ANTIBIOTIC_CATALOG: Record<string, AntibioticDef> = {
   },
 
   // ─── OTROS ANTIBACTERIANOS ────────────────────────────────────────────────
+  vancomycin_oral: {
+    id: 'vancomycin_oral', displayName: 'Vancomicina 125mg VO c/6h',
+    fullName: 'Vancomicina oral',
+    shortName: 'VAN-VO', class: 'Glucopéptido (vía oral, acción luminal)',
+    pkpdType: 'time', peakConcentration: 500, halfLifeHours: 6, doseIntervalHours: 6,
+    doseStandard: '125mg VO c/6h × 10 días (colitis grave: 500mg c/6h)',
+    canExtendedInfusion: false, extendedBonus: 0,
+    nephrotoxic: false, nephroStressorRate: 0,
+    cnsPermeability: 'none', spectrum: 'anti_gram_pos',
+    notes: [
+      'No se absorbe: actúa en la luz del colon y no sirve para nada sistémico.',
+      'Primera línea en colitis por C. difficile (IDSA/SHEA 2021).',
+      'Por sonda nasogástrica o enema si no hay vía oral.',
+    ],
+  },
+  fidaxomicin: {
+    id: 'fidaxomicin', displayName: 'Fidaxomicina 200mg VO c/12h',
+    fullName: 'Fidaxomicina',
+    shortName: 'FDX', class: 'Macrocíclico (vía oral, acción luminal)',
+    pkpdType: 'time', peakConcentration: 300, halfLifeHours: 12, doseIntervalHours: 12,
+    doseStandard: '200mg VO c/12h × 10 días',
+    canExtendedInfusion: false, extendedBonus: 0,
+    nephrotoxic: false, nephroStressorRate: 0,
+    cnsPermeability: 'none', spectrum: 'anti_gram_pos',
+    notes: [
+      'Primera línea preferida: menos recurrencias que vancomicina oral.',
+      'Respeta la microbiota del colon, que es la razón de la diferencia.',
+    ],
+  },
   metronidazole: {
     id: 'metronidazole', displayName: 'Metronidazol 500mg IV c/8h',
     fullName: 'Metronidazol',

@@ -33,6 +33,8 @@ const PANEL_TABS = [
   { id: 'respiratory',    label: 'Vía Aérea',      icon: '🫁' },
   { id: 'molecular',      label: 'GeneXpert',      icon: '🧬' },
   { id: 'viral',          label: 'Panel Viral',    icon: '🦠' },
+  { id: 'urology',        label: 'Urocultivo',     icon: '🧫' },
+  { id: 'stool',          label: 'C. difficile',   icon: '🧪' },
 ] as const;
 
 type TabId = typeof PANEL_TABS[number]['id'];

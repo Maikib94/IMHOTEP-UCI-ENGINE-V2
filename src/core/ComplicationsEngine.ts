@@ -34,7 +34,7 @@ import {
 import { usePatientStore } from '../store/usePatientStore';
 import { usePathologyStore } from '../store/usePathologyStore';
 import { usePharmacologyStore } from '../store/usePharmacologyStore';
-import { useMicrobiologyStore, PATHOGEN_CATALOG } from '../store/useMicrobiologyStore';
+import { useMicrobiologyStore, PATHOGEN_CATALOG, ANTIBIOTIC_CATALOG } from '../store/useMicrobiologyStore';
 import { useTimeStore } from '../store/useTimeStore';
 import { ThermoEngine } from './ThermoEngine';
 import { rand } from './rng';
@@ -72,6 +72,17 @@ const NORAD_SHOCK = 0.1;
 const LOW_PLATELETS_K = 50;
 const HIGH_INR = 1.5;
 
+/** Los antibioticos que mas disparan la colitis por C. difficile: cefalosporinas
+ *  de tercera y cuarta, fluoroquinolonas y carbapenems.
+ *  Ref: Brown KA, Antimicrob Agents Chemother 2013 (metaanalisis de riesgo por clase). */
+const CDIFF_HIGH_RISK_ATB = new Set([
+  'ceftriaxone', 'cefotaxime', 'cefepime', 'ceftazidime',
+  'levofloxacin', 'ciprofloxacin',
+  'meropenem', 'imipenem', 'ertapenem', 'meropenem_vaborbactam', 'imipenem_relebactam',
+]);
+/** Edad desde la que el riesgo de colitis se multiplica. */
+const CDIFF_OLD_AGE = 65;
+
 export class ComplicationsEngine {
   private static instance: ComplicationsEngine | null = null;
 
@@ -79,7 +90,7 @@ export class ComplicationsEngine {
    *  de dispositivo, no por dia de internacion: sacar la sonda el dia 3 se
    *  nota. */
   private deviceSeconds: Record<ComplicationDevice, number> = {
-    ventilador: 0, cvc: 0, sonda_vesical: 0,
+    ventilador: 0, cvc: 0, sonda_vesical: 0, antibioticos: 0,
   };
 
   /** Complicaciones que encendieron la sepsis ellas mismas: al resolverse la
@@ -94,7 +105,7 @@ export class ComplicationsEngine {
   }
 
   public reset(): void {
-    this.deviceSeconds = { ventilador: 0, cvc: 0, sonda_vesical: 0 };
+    this.deviceSeconds = { ventilador: 0, cvc: 0, sonda_vesical: 0, antibioticos: 0 };
     this.ownedSepsis.clear();
     usePathologyStore.getState().setExtraShuntFraction(0);
     useComplicationsStore.getState().resetComplications();
@@ -126,11 +137,14 @@ export class ComplicationsEngine {
       case 'ventilador':    return pat.isVentilatorConnected;
       case 'cvc':           return pat.procedures.centralLine || pat.procedures.piccCatheter;
       case 'sonda_vesical': return pat.procedures.urinaryCatheter;
+      // La colitis no la causa un dispositivo sino la exposicion: lo que corre
+      // mientras haya un antibiotico de amplio espectro andando.
+      case 'antibioticos':  return this._broadSpectrumCount() > 0;
     }
   }
 
   private _accumulateDeviceTime(dt: number): void {
-    for (const d of ['ventilador', 'cvc', 'sonda_vesical'] as ComplicationDevice[]) {
+    for (const d of ['ventilador', 'cvc', 'sonda_vesical', 'antibioticos'] as ComplicationDevice[]) {
       if (this._deviceActive(d)) this.deviceSeconds[d] += dt;
     }
   }
@@ -200,6 +214,18 @@ export class ComplicationsEngine {
         if (v.glucoseMgdL > HYPERGLYCEMIA_MGDL) m *= 1.3;
         break;
       }
+      case 'colitis_cdiff': {
+        // Las clases de mayor riesgo pesan mas que el numero de dias.
+        const activos = useMicrobiologyStore.getState().activeAntibiotics;
+        if (activos.some(a => CDIFF_HIGH_RISK_ATB.has(a.antibioticId))) m *= 1.6;
+        // Dos o mas de amplio espectro a la vez barren mas microbiota.
+        if (this._broadSpectrumCount() >= 2) m *= 1.3;
+        // El inhibidor de bomba sube el riesgo, al reves que en la hemorragia:
+        // menos acido gastrico, mas esporas que llegan vivas al colon.
+        if (this._gastricProtection()) m *= 1.4;
+        if ((pat.profile?.age ?? 0) >= CDIFF_OLD_AGE) m *= 1.5;
+        break;
+      }
       case 'hemorragia_digestiva': {
         // Proteccion gastrica: la profilaxis baja el riesgo a la cuarta parte
         // (Krag NEJM 2018, SUP-ICU).
@@ -211,6 +237,12 @@ export class ComplicationsEngine {
       }
     }
     return m;
+  }
+
+  /** Cuantos antibioticos de amplio espectro hay andando ahora mismo. */
+  private _broadSpectrumCount(): number {
+    const activos = useMicrobiologyStore.getState().activeAntibiotics;
+    return activos.filter(a => ANTIBIOTIC_CATALOG[a.antibioticId]?.spectrum === 'broad').length;
   }
 
   /** Hay proteccion gastrica en curso: una dosis de pantoprazol en las ultimas
@@ -328,7 +360,7 @@ export class ComplicationsEngine {
       // complicacion es el que van a mostrar los cultivos; si ya habia uno del
       // ingreso, la complicacion es una sobreinfeccion y los cultivos siguen
       // mostrando aquel.
-      if (!micro.hiddenPathogenId && c.pathogenId) {
+      if (spec.occupiesCultureSlot && !micro.hiddenPathogenId && c.pathogenId) {
         micro.assignPathogen(c.pathogenId);
         visible = true;
       }
@@ -341,7 +373,7 @@ export class ComplicationsEngine {
       if (c.id === 'nav' && !path.pneumonia.isActive) {
         path.activatePathology('pneumonia', 'bacteriana', sev);
       }
-      ThermoEngine.getInstance().onNewInfection(sev);
+      ThermoEngine.getInstance().onNewInfection(sev * spec.feverFactor);
     }
 
     if (c.id === 'hemorragia_digestiva') {
@@ -366,7 +398,7 @@ export class ComplicationsEngine {
       if (path.sepsis.isActive && path.sepsis.severity < piso) {
         path.setSepsisSeverity(piso);
       }
-      ThermoEngine.getInstance().setNosocomialSeverity(sev);
+      ThermoEngine.getInstance().setNosocomialSeverity(sev * spec.feverFactor);
     }
 
     if (id === 'nav') {
@@ -420,6 +452,8 @@ export class ComplicationsEngine {
   private _sourceControlled(c: ActiveComplication): boolean {
     const spec = COMPLICATION_CATALOG[c.id];
     if (spec.device === 'ventilador') return false; // el tubo no se saca por esto
+    // Sacar el cateter o la sonda es control del foco. En la colitis, lo
+    // equivalente es suspender el antibiotico que la desencadeno.
     return !this._deviceActive(spec.device);
   }
 }

@@ -77,6 +77,16 @@ export function protegerEstomago(id: ComplicationId): void {
   cerrarAviso(id, 'Se indica protección gástrica');
 }
 
+/** Vancomicina 125 mg por via oral, que es la primera linea de la colitis por
+ *  C. difficile. La intravenosa no sirve: no llega a la luz del colon. Suspender
+ *  el antibiotico que la desencadeno no se resuelve con un boton, porque hay que
+ *  mirar si la indicacion original se sostiene: eso se hace en el panel de
+ *  infectologia. */
+export function darVancomicinaOral(id: ComplicationId): void {
+  useMicrobiologyStore.getState().startAntibiotic('vancomycin_oral', now());
+  cerrarAviso(id, 'Se indica vancomicina oral');
+}
+
 /** El alumno lo vio y decide seguir. Ignorar tambien es una decision, y queda
  *  registrada. */
 export function tomarNotaDe(id: ComplicationId): void {

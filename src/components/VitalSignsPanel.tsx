@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { usePatientStore }  from '../store/usePatientStore';
 import { sacarCultivos, darAntipiretico, marcarRotacionAntibiotica, ignorarPicoFebril } from '../core/feverActions';
-import { pedirCultivosDe, retirarDispositivoDe, protegerEstomago, tomarNotaDe } from '../core/complicationActions';
+import { pedirCultivosDe, retirarDispositivoDe, protegerEstomago, darVancomicinaOral, tomarNotaDe } from '../core/complicationActions';
 import { useComplicationsStore, COMPLICATION_CATALOG } from '../store/useComplicationsStore';
 import { ComplicationsEngine } from '../core/ComplicationsEngine';
 import { usePathologyStore } from '../store/usePathologyStore';
@@ -28,6 +28,7 @@ const PISTA_COMPLICACION: Record<string, string> = {
   bacteriemia_cvc:      'Fiebre con catéter central colocado',
   itu_sonda:            'Fiebre con sonda vesical colocada',
   hemorragia_digestiva: 'Sangrado digestivo activo',
+  colitis_cdiff:        'Diarrea y leucocitosis con días de antibiótico',
 };
 
 /** Como se nombra en pantalla el dispositivo de cada foco. */
@@ -35,6 +36,7 @@ const DISPOSITIVO_LABEL: Record<string, string> = {
   ventilador:    'ventilación',
   cvc:           'catéter',
   sonda_vesical: 'sonda',
+  antibioticos:  'antibióticos',
 };
 
 const MONO_CLASS = "[font-family:'JetBrains_Mono',monospace]";
@@ -228,13 +230,22 @@ export default function VitalSignsPanel() {
                 CULTIVOS DEL FOCO
               </button>
             )}
-            {specComp.device !== 'ventilador' && (
+            {(specComp.device === 'cvc' || specComp.device === 'sonda_vesical') && (
               <button
                 type="button"
                 onClick={() => retirarDispositivoDe(specComp.id)}
                 className={`py-1 rounded border border-red-500/50 bg-black/30 text-red-300 text-[9px] font-bold ${MONO_CLASS}`}
               >
                 RETIRAR {(DISPOSITIVO_LABEL[specComp.device] ?? '').toUpperCase()}
+              </button>
+            )}
+            {specComp.id === 'colitis_cdiff' && (
+              <button
+                type="button"
+                onClick={() => darVancomicinaOral(specComp.id)}
+                className={`py-1 rounded border border-red-500/50 bg-black/30 text-red-300 text-[9px] font-bold ${MONO_CLASS}`}
+              >
+                VANCOMICINA VO
               </button>
             )}
             {specComp.id === 'hemorragia_digestiva' && (
