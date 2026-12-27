@@ -9,6 +9,8 @@
 // Bonus:   Agrupación fisiológica jerárquica dentro de la tabla
 
 import React, { useState, useMemo } from 'react';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { WORK_PANEL_OVERLAY, panelMaxHeight } from './panelLayout';
 import { usePatientStore }  from '../store/usePatientStore';
 import { useTimeStore }     from '../store/useTimeStore';
 import { useScenarioStore } from '../store/useScenarioStore';
@@ -290,6 +292,7 @@ const NavBtn: React.FC<{
 interface Props { isOpen: boolean; onClose: () => void; }
 
 const LabPanel: React.FC<Props> = ({ isOpen, onClose }) => {
+  useEscapeToClose(isOpen, onClose);
   const [activeTab,    setActiveTab]    = useState<string>('gases');
   const [viewOffset,   setViewOffset]   = useState(0);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -374,7 +377,7 @@ const LabPanel: React.FC<Props> = ({ isOpen, onClose }) => {
   return (
     <div
       style={{
-        position: 'fixed', inset: 0, zIndex: 3000,
+        ...WORK_PANEL_OVERLAY, zIndex: 3000,
         background: 'rgba(0,0,0,0.82)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}
@@ -382,7 +385,7 @@ const LabPanel: React.FC<Props> = ({ isOpen, onClose }) => {
     >
       <div
         style={{
-          width: '96vw', maxWidth: 1200, maxHeight: '92vh',
+          width: '96vw', maxWidth: 1200, maxHeight: panelMaxHeight(92),
           background: BG, borderRadius: 12, overflow: 'hidden',
           border: '1px solid rgba(56,189,248,0.18)',
           boxShadow: '0 32px 100px rgba(0,0,0,0.88), 0 0 0 1px rgba(56,189,248,0.06)',

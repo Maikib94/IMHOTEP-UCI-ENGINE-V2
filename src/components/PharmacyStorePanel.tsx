@@ -7,6 +7,7 @@
 /* eslint-disable react/forbid-dom-props */
 
 import React, { useState, useMemo, memo } from 'react';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { usePharmacologyStore } from '../store/usePharmacologyStore';
 import { usePatientStore }      from '../store/usePatientStore';
 import type { DrugId }          from '../store/usePharmacologyStore';
@@ -188,6 +189,7 @@ interface Props {
 }
 
 export const PharmacyStorePanel: React.FC<Props> = memo(function PharmacyStorePanel({ open, onClose }) {
+  useEscapeToClose(open, onClose);
   const weightKg = usePatientStore(s => s.vitals.weight ?? 70);
   const setRate  = usePharmacologyStore(s => s.setInfusionRate);
 
@@ -200,7 +202,7 @@ export const PharmacyStorePanel: React.FC<Props> = memo(function PharmacyStorePa
 
   return (
     <div
-      className="fixed inset-0 z-[4000] flex flex-col"
+      className="fixed inset-x-0 bottom-0 top-10 z-[4000] flex flex-col"
       style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(4px)' }}
     >
       {/* Header */}

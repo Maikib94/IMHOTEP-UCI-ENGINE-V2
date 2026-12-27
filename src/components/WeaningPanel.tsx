@@ -15,6 +15,7 @@
 //  justamente lo que el alumno viene a practicar.
 
 import React from 'react';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { usePatientStore } from '../store/usePatientStore';
 import { WeaningEngine } from '../core/WeaningEngine';
 
@@ -37,6 +38,7 @@ function Metric({ label, value, unit, note, alarm }: {
 }
 
 export const WeaningPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  useEscapeToClose(true, onClose);
   const weaning = usePatientStore(s => s.weaning);
   const ventilated = usePatientStore(s => s.isVentilatorConnected);
   const engine = WeaningEngine.getInstance();
@@ -46,7 +48,7 @@ export const WeaningPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
   const minutos = Math.floor(sbtElapsedS / 60);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div className="fixed inset-x-0 bottom-0 top-10 z-50 flex items-center justify-center bg-black/70 p-4">
       <div className="w-full max-w-2xl max-h-full overflow-y-auto rounded-lg border border-cyan-500/40 bg-[#0b1118] p-4">
 
         <div className="flex items-start justify-between mb-3">
