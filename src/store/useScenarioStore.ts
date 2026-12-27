@@ -1,3 +1,4 @@
+import { useComplicationsStore } from './useComplicationsStore';
 import { create } from 'zustand';
 import type { Vitals, RespiratorySupport, Ventilator, GeneratedPatient, HomeMed, ComorbidityId } from './usePatientStore';
 import type { PathologyModifiers, PathologyDomain } from './usePathologyStore';
@@ -281,6 +282,7 @@ export const useScenarioStore = create<ScenarioStoreState>((set, get) => ({
       // tabla y con su pedido del control diario a medio contestar.
       patient.clearLabOrders();
       patient.resetWeaning();
+    useComplicationsStore.getState().resetComplications();
       patient.setBloodVolume(scenario.initialBloodVolumeMl ?? 5000);
       usePharmacologyStore.getState().resetAll();
       // Reset de TODOS los singletons de motor (16 motores + ImagingEngine).

@@ -15,6 +15,7 @@
 // por legibilidad.
 
 import { ThermoEngine }      from './ThermoEngine';
+import { ComplicationsEngine } from './ComplicationsEngine';
 import { WeaningEngine } from './WeaningEngine';
 import { MicrobiologyEngine } from './MicrobiologyEngine';
 import { EndocrineEngine } from './EndocrineEngine';
@@ -45,6 +46,7 @@ export function resetAllEngines(): void {
   EndocrineEngine.getInstance().reset();
   ThermoEngine.getInstance().reset();
   WeaningEngine.getInstance().reset();
+  ComplicationsEngine.getInstance().reset();
   HematologyEngine.getInstance().reset();
   ObstetricEngine.getInstance().reset();
   resetRng();

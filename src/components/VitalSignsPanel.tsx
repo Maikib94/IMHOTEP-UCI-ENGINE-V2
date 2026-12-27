@@ -1,6 +1,9 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { usePatientStore }  from '../store/usePatientStore';
 import { sacarCultivos, darAntipiretico, marcarRotacionAntibiotica, ignorarPicoFebril } from '../core/feverActions';
+import { pedirCultivosDe, retirarDispositivoDe, protegerEstomago, darVancomicinaOral, tomarNotaDe } from '../core/complicationActions';
+import { useComplicationsStore, COMPLICATION_CATALOG } from '../store/useComplicationsStore';
+import { ComplicationsEngine } from '../core/ComplicationsEngine';
 import { usePathologyStore } from '../store/usePathologyStore';
 import { useTimeStore }      from '../store/useTimeStore';
 import { triggerNIBPNow }    from '../hooks/useNIBPCycle';
@@ -16,6 +19,24 @@ const ORIGEN_FIEBRE: Record<string, string> = {
   inflamatoria:    'Respuesta inflamatoria, sin foco',
   hipotermia:      'Origen sin determinar',
   ninguna:         'Origen sin determinar',
+};
+
+/** El dato que ve el alumno cuando salta el aviso. Dice que se encontro, no
+ *  que hay que hacer: el diagnostico y la conducta siguen siendo suyos. */
+const PISTA_COMPLICACION: Record<string, string> = {
+  nav:                  'Fiebre y secreciones con días de ventilación',
+  bacteriemia_cvc:      'Fiebre con catéter central colocado',
+  itu_sonda:            'Fiebre con sonda vesical colocada',
+  hemorragia_digestiva: 'Sangrado digestivo activo',
+  colitis_cdiff:        'Diarrea y leucocitosis con días de antibiótico',
+};
+
+/** Como se nombra en pantalla el dispositivo de cada foco. */
+const DISPOSITIVO_LABEL: Record<string, string> = {
+  ventilador:    'ventilación',
+  cvc:           'catéter',
+  sonda_vesical: 'sonda',
+  antibioticos:  'antibióticos',
 };
 
 const MONO_CLASS = "[font-family:'JetBrains_Mono',monospace]";
@@ -174,8 +195,78 @@ export default function VitalSignsPanel() {
 
   const icpAlarm = icp > 20;
 
+  // ── Aviso de complicacion ────────────────────────────────────────────────
+  const alertaComp = useComplicationsStore(st => st.alert);
+  const specComp   = alertaComp ? COMPLICATION_CATALOG[alertaComp.id] : null;
+  const diasFoco   = specComp
+    ? ComplicationsEngine.getInstance().deviceDays(specComp.device)
+    : 0;
+
   return (
     <div className="w-full h-full flex flex-col gap-1 overflow-y-auto overflow-x-hidden min-w-0 pr-1">
+
+      {/* ── Complicacion intrahospitalaria ───────────────────────────────────
+          El aviso dice que se encontro y ofrece las salidas que no dependen de
+          elegir un germen: pedir los cultivos del foco y sacar el dispositivo.
+          Rotar el antibiotico se hace en el panel de infectologia, que es donde
+          esta el antibiograma. */}
+      {alertaComp && specComp && (
+        <div className="shrink-0 rounded border border-red-500/60 bg-red-500/10 px-2 py-1.5">
+          <div className={`text-[11px] font-black text-red-400 ${MONO_CLASS}`}>
+            {specComp.infecciosa ? '🦠' : '🩸'} {specComp.infecciosa ? 'SOSPECHA DE ' : ''}{specComp.short.toUpperCase()}
+          </div>
+          <div className="text-[9px] text-slate-400 mt-0.5 mb-1.5 leading-tight">
+            {PISTA_COMPLICACION[specComp.id] ?? 'Cambio clínico nuevo'}
+            {' · día '}{Math.max(1, Math.floor(diasFoco))}{' de '}
+            {DISPOSITIVO_LABEL[specComp.device] ?? 'internación'}
+          </div>
+          <div className="grid grid-cols-2 gap-1">
+            {specComp.cultureSites.length > 0 && (
+              <button
+                type="button"
+                onClick={() => pedirCultivosDe(specComp.id)}
+                className={`py-1 rounded border border-red-500/50 bg-black/30 text-red-300 text-[9px] font-bold ${MONO_CLASS}`}
+              >
+                CULTIVOS DEL FOCO
+              </button>
+            )}
+            {(specComp.device === 'cvc' || specComp.device === 'sonda_vesical') && (
+              <button
+                type="button"
+                onClick={() => retirarDispositivoDe(specComp.id)}
+                className={`py-1 rounded border border-red-500/50 bg-black/30 text-red-300 text-[9px] font-bold ${MONO_CLASS}`}
+              >
+                RETIRAR {(DISPOSITIVO_LABEL[specComp.device] ?? '').toUpperCase()}
+              </button>
+            )}
+            {specComp.id === 'colitis_cdiff' && (
+              <button
+                type="button"
+                onClick={() => darVancomicinaOral(specComp.id)}
+                className={`py-1 rounded border border-red-500/50 bg-black/30 text-red-300 text-[9px] font-bold ${MONO_CLASS}`}
+              >
+                VANCOMICINA VO
+              </button>
+            )}
+            {specComp.id === 'hemorragia_digestiva' && (
+              <button
+                type="button"
+                onClick={() => protegerEstomago(specComp.id)}
+                className={`py-1 rounded border border-red-500/50 bg-black/30 text-red-300 text-[9px] font-bold ${MONO_CLASS}`}
+              >
+                PANTOPRAZOL 40mg
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => tomarNotaDe(specComp.id)}
+              className={`py-1 rounded border border-white/10 bg-black/30 text-slate-400 text-[9px] font-bold ${MONO_CLASS}`}
+            >
+              ENTENDIDO
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ── Pico febril ──────────────────────────────────────────────────────
           Las cuatro salidas de una guardia ante un pico: ya se sabe de donde

@@ -17,6 +17,7 @@
 
 import { usePatientStore }    from '../store/usePatientStore';
 import { usePathologyStore }  from '../store/usePathologyStore';
+import { useComplicationsStore, COMPLICATION_CATALOG } from '../store/useComplicationsStore';
 import { useTimeStore }       from '../store/useTimeStore';
 import { rand }               from './rng';
 import {
@@ -295,23 +296,36 @@ export class MicrobiologyEngine {
     }
     this.previousSepsisActive = sepsis.isActive;
 
-    // Solo continuar si sepsis activa
-    if (!sepsis.isActive) return;
-
-    // 1. PK antibióticos activos
-    const updatedATBs = this.updatePK(micro.activeAntibiotics, simElapsed, dt);
-
-    // 2. Madurar cultivos con RNG ponderado por sitio
+    // ── Madurar cultivos ───────────────────────────────────────────────────
+    //   Se maduran con sepsis o sin ella: un cultivo pedido a un paciente que
+    //   no esta septico tiene que volver, y vuelve sin desarrollo, que es la
+    //   respuesta correcta. Lo que no se hace sin sepsis es inventarle un
+    //   germen al caso. La toxina de C. difficile es la excepcion: contesta por
+    //   la colitis, no por el germen del caso, y se pide justamente al que
+    //   tiene diarrea sin estar septico.
     const { updatedCultures, pathogenActuallyAssigned } = this.matureCulturesWithRng(
       micro.cultures,
       micro.hiddenPathogenId,
       simElapsed,
+      sepsis.isActive,
     );
 
     // Si maturación reveló un pathogen nuevo → guardar en store
     if (pathogenActuallyAssigned && pathogenActuallyAssigned !== micro.hiddenPathogenId) {
       useMicrobiologyStore.getState().assignPathogen(pathogenActuallyAssigned);
     }
+
+    // Solo continuar si sepsis activa: la farmacocinetica, la eficacia y el
+    // bundle no tienen nada que calcular sin un episodio septico en curso.
+    if (!sepsis.isActive) {
+      if (updatedCultures !== micro.cultures) {
+        useMicrobiologyStore.getState()._engineUpdate({ cultures: updatedCultures });
+      }
+      return;
+    }
+
+    // 1. PK antibióticos activos
+    const updatedATBs = this.updatePK(micro.activeAntibiotics, simElapsed, dt);
 
     // 3. Eficacia del tratamiento
     const effectivePathogenId = pathogenActuallyAssigned ?? micro.hiddenPathogenId;
@@ -374,6 +388,17 @@ export class MicrobiologyEngine {
     }
 
     if (currentHiddenId && PATHOGEN_CATALOG[currentHiddenId]) return; // ya asignado
+
+    // Una colitis por C. difficile tambien enciende la sepsis, y su diagnostico
+    // es la toxina y no un cultivo. Si lo unico que la encendio es una
+    // complicacion asi, no hay que inventarle un germen al caso: los cultivos
+    // lo mostrarian como si fuera el foco.
+    const infecciosasEnCurso = useComplicationsStore.getState().active
+      .filter(a => a.phase !== 'resuelta' && COMPLICATION_CATALOG[a.id].infecciosa);
+    if (infecciosasEnCurso.length > 0
+      && infecciosasEnCurso.every(a => !COMPLICATION_CATALOG[a.id].occupiesCultureSlot)) {
+      return;
+    }
 
     const pick = this.selectGermByProfile();
     if (pick && pick !== 'NEGATIVE' && PATHOGEN_CATALOG[pick]) {
@@ -541,6 +566,9 @@ export class MicrobiologyEngine {
     cultures: Culture[],
     hiddenPathogenId: string | null,
     simElapsed: number,
+    /** Si el caso puede desarrollar germen. Sin episodio septico y sin germen
+     *  asignado, un cultivo vuelve sin desarrollo en vez de inventar uno. */
+    allowGrowth: boolean,
   ): { updatedCultures: Culture[]; pathogenActuallyAssigned: string | null } {
     const instantResults = usePatientStore.getState().instantResults ?? false;
     let pathogenActuallyAssigned: string | null = hiddenPathogenId;
@@ -561,7 +589,7 @@ export class MicrobiologyEngine {
       // --- Contaminación hemocultivo: 10% en botella #2 (S. epidermidis) ----
       // Simula contaminante cutáneo en 1/2 botellas — no modifica hiddenPathogenId.
       // Criterio clínico: CoNS en UNA sola botella = probable contaminante (IDSA CLABSI).
-      if (cx.siteType === 'blood_peripheral_2' && !hiddenPathogenId && rand('microbiology') < 0.10) {
+      if (allowGrowth && cx.siteType === 'blood_peripheral_2' && !hiddenPathogenId && rand('microbiology') < 0.10) {
         return {
           ...cx,
           status: 'positive' as const,
@@ -575,6 +603,75 @@ export class MicrobiologyEngine {
             clinicalNote:  '⚠️ Crecimiento en BOTELLA 2 únicamente — probablemente contaminante. ' +
                            'Evaluar: ≥2/2 botellas + clínica CLABSI para bacteriemia real (IDSA 2022). ' +
                            'No tratar si botella #1 negativa y sin signos de CLABSI.',
+          } as CultureResult,
+        };
+      }
+
+      // --- C. difficile: lo contesta la toxina, no un cultivo ----------------
+      //   El algoritmo real es GDH + toxina A/B: la toxina es la que separa
+      //   enfermedad de colonizacion, y por eso este resultado no depende del
+      //   germen oculto del caso (un paciente puede tener neumonia Y colitis).
+      //   Sin colitis, un 4% de los internados de UCI son portadores: GDH
+      //   positivo con toxina negativa, que no se trata.
+      //   Ref: IDSA/SHEA 2021; Crobach MJT, Clin Microbiol Infect 2016.
+      if (cx.siteType === 'stool_cdiff') {
+        const colitis = useComplicationsStore.getState().active
+          .find(a => a.id === 'colitis_cdiff' && (a.phase === 'manifiesta' || a.phase === 'tratada'));
+        if (colitis) {
+          const cdiff = PATHOGEN_CATALOG['cdifficile'];
+          return {
+            ...cx,
+            status: 'positive' as const,
+            result: {
+              isPositive:    true,
+              pathogenId:    'cdifficile',
+              pathogenName:  'C. difficile toxigénico (GDH + toxina A/B positivas)',
+              gramStainDesc: 'GDH positivo y toxina A/B positiva: colitis, no colonización',
+              sensitivities: Object.fromEntries(
+                Object.entries(cdiff.sensitivities).map(([k, v]) => [k, v.sensitivity])),
+              mics: Object.fromEntries(
+                Object.entries(cdiff.sensitivities).map(([k, v]) => [k, v.mic])),
+              clinicalNote: 'Vancomicina 125mg VO c/6h o fidaxomicina. La vancomicina IV no sirve: ' +
+                            'no llega a la luz del colon. Suspender el antibiótico que la desencadenó ' +
+                            'si la indicación ya no se sostiene (IDSA/SHEA 2021).',
+            } as CultureResult,
+          };
+        }
+        const portador = rand('microbiology') < 0.04;
+        return {
+          ...cx,
+          status: 'negative' as const,
+          result: {
+            isPositive:    false,
+            pathogenId:    '',
+            pathogenName:  portador
+              ? 'Portador (GDH positivo, toxina negativa)'
+              : 'GDH y toxina negativas',
+            gramStainDesc: portador
+              ? 'GDH positivo con toxina negativa: colonización, no colitis'
+              : 'Sin evidencia de C. difficile toxigénico',
+            sensitivities: {},
+            mics:          {},
+            clinicalNote:  portador
+              ? 'Colonización por C. difficile: no se trata sin diarrea ni colitis (IDSA/SHEA 2021).'
+              : undefined,
+          } as CultureResult,
+        };
+      }
+
+      // Sin episodio septico y sin germen asignado no hay de donde salga un
+      // desarrollo: el cultivo vuelve negativo.
+      if (!allowGrowth && !hiddenPathogenId) {
+        return {
+          ...cx,
+          status: 'negative' as const,
+          result: {
+            isPositive:    false,
+            pathogenId:    '',
+            pathogenName:  'Sin desarrollo',
+            gramStainDesc: 'Sin desarrollo bacteriano/fúngico en 48h',
+            sensitivities: {},
+            mics:          {},
           } as CultureResult,
         };
       }
