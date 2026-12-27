@@ -629,7 +629,16 @@ export class CardiovascularEngine {
       ? -0.4 * (pctLoss - 0.15)
       : 0;
     const drugHypothermia = thermoDepression * -2.0;
-    const targetT = 37.0 + hemorrHypothermia + drugHypothermia;
+
+    // Aporte de los demas dominios, con signo: la infeccion sube la
+    // temperatura, un antipiretico la baja. Este motor escribe la temperatura
+    // en absoluto en cada tick, asi que es el unico lugar donde esos aportes
+    // pueden entrar sin que se pisen entre si — ver tempOffsets en
+    // usePatientStore.
+    const external = Object.values(usePatientStore.getState().tempOffsets)
+      .reduce((a, b) => a + (isFinite(b) ? b : 0), 0);
+
+    const targetT = 37.0 + hemorrHypothermia + drugHypothermia + external;
     const tau = 300; // s (respuesta lenta térmica)
     const newT = currentTemp + (targetT - currentTemp) * (dt / tau);
     return { temperature: newT };
