@@ -4,7 +4,7 @@
 
 import React, { useState, useCallback } from 'react';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
-import { WORK_PANEL_OVERLAY } from './panelLayout';
+import { WORK_PANEL_OVERLAY, panelMaxHeight, panelWidth, PANEL_MAX_W } from './panelLayout';
 import { ImagingEngine, useImagingStore } from '../core/ImagingEngine';
 import type { ImagingModality } from '../core/ImagingEngine';
 import { MODALITY_LABELS } from '../core/ImagingEngine';
@@ -60,7 +60,7 @@ export default function ImagingPanel({ isOpen, onClose }: Props) {
       <div
         style={{
           background: BG, border: '1px solid rgba(139,92,246,0.3)',
-          borderRadius: 12, width: 820, maxHeight: '85vh',
+          borderRadius: 12, ...panelWidth(PANEL_MAX_W.imagenes), maxHeight: panelMaxHeight(88),
           display: 'flex', flexDirection: 'column',
           boxShadow: '0 24px 80px rgba(0,0,0,0.8)',
           fontFamily: MONO,

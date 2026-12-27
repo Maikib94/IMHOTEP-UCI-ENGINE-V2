@@ -10,7 +10,8 @@
 
 import React, { useState, useMemo } from 'react';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
-import { WORK_PANEL_OVERLAY, panelMaxHeight } from './panelLayout';
+import { useViewportWidth } from '../hooks/useViewportWidth';
+import { WORK_PANEL_OVERLAY, panelMaxHeight, panelWidth, PANEL_MAX_W } from './panelLayout';
 import { usePatientStore }  from '../store/usePatientStore';
 import { useTimeStore }     from '../store/useTimeStore';
 import { useScenarioStore } from '../store/useScenarioStore';
@@ -117,7 +118,21 @@ const NO_DELTA = new Set([
   'Glucosa', 'Cortisol',
 ]);
 
-const COLS_PER_PAGE = 5;
+const COLS_MINIMO = 5;
+
+/**
+ * Cuantas extracciones entran lado a lado en la tabla panoramica.
+ *
+ * Cada columna pide unos 130 px. En una ventana angosta entran cinco y el
+ * resto queda detras de ANT/SIG; en un monitor de PC entran el doble, que es
+ * justo lo que hace falta para ver una tendencia sin paginar.
+ */
+function columnasPorPagina(anchoVentana: number): number {
+  if (anchoVentana >= 1700) return 10;
+  if (anchoVentana >= 1400) return 8;
+  if (anchoVentana >= 1100) return 6;
+  return COLS_MINIMO;
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Funciones puras de análisis clínico
@@ -309,6 +324,7 @@ const LabPanel: React.FC<Props> = ({ isOpen, onClose }) => {
   const elapsed        = useTimeStore(s => s.simulatedElapsed);
   const speedMultiplier = useTimeStore(s => s.speedMultiplier); // C6 commit 1 (1g)
   const startSimS      = useScenarioStore(s => s.scenarioStartSimS);
+  const anchoVentana   = useViewportWidth();
 
   const completedOrders = useMemo(
     () => labOrders.filter(o => o.result !== null).reverse(),
@@ -326,6 +342,7 @@ const LabPanel: React.FC<Props> = ({ isOpen, onClose }) => {
     [completedOrders],
   );
 
+  const COLS_PER_PAGE = columnasPorPagina(anchoVentana);
   const safeOffset = Math.min(viewOffset, Math.max(0, chronological.length - COLS_PER_PAGE));
   const windowCols = chronological.slice(safeOffset, safeOffset + COLS_PER_PAGE);
 
@@ -385,7 +402,7 @@ const LabPanel: React.FC<Props> = ({ isOpen, onClose }) => {
     >
       <div
         style={{
-          width: '96vw', maxWidth: 1200, maxHeight: panelMaxHeight(92),
+          ...panelWidth(PANEL_MAX_W.laboratorio), maxHeight: panelMaxHeight(92),
           background: BG, borderRadius: 12, overflow: 'hidden',
           border: '1px solid rgba(56,189,248,0.18)',
           boxShadow: '0 32px 100px rgba(0,0,0,0.88), 0 0 0 1px rgba(56,189,248,0.06)',
