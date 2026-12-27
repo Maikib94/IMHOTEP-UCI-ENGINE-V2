@@ -69,6 +69,8 @@ const H = 3600;
 //  CHEST 2017). Donde las fuentes dan un rango se tomo el permisivo, porque un
 //  umbral estricto de mas ensena a no probar nunca.
 const PF_MIN            = 150;   // PaO2/FiO2
+/** Equivalente del anterior cuando no hay gasometria. */
+const SF_MIN            = 190;   // SpO2/FiO2
 const FIO2_MAX          = 0.50;
 const PEEP_MAX          = 8;     // cmH2O
 const PH_MIN            = 7.30;
@@ -233,14 +235,15 @@ export class WeaningEngine {
     const norad = pharm.infusionRates['noradrenaline'] ?? 0;
     const eff = pharm.systemicEffects;
 
+    const ox = this.oxygenation();
     const causeSeverity = Math.max(
       path.ards.isActive ? path.ards.severity : 0,
       path.pneumonia.isActive ? path.pneumonia.severity : 0,
     );
 
     const c: WeaningCriterion[] = [
-      { id: 'oxigenacion', label: 'Oxigenación (PaO₂/FiO₂)',
-        value: `${vitals.pfRatio.toFixed(0)} mmHg`, met: vitals.pfRatio >= PF_MIN },
+      { id: 'oxigenacion', label: 'Oxigenación',
+        value: ox.label, met: ox.met },
       { id: 'soporte', label: 'FiO₂ y PEEP',
         value: `FiO₂ ${(ventilator.fio2 * 100).toFixed(0)}% · PEEP ${ventilator.peep}`,
         met: ventilator.fio2 <= FIO2_MAX + 1e-6 && ventilator.peep <= PEEP_MAX },
@@ -272,6 +275,29 @@ export class WeaningEngine {
     ];
 
     return { criteria: c, allMet: c.every(x => x.met) };
+  }
+
+  /** Como esta oxigenando, para la valoracion.
+   *
+   *  No se usa `vitals.pfRatio` porque ese campo pertenece al diagnostico de
+   *  SDRA y vale 0 en todo paciente sin lesion pulmonar: un Guillain-Barre
+   *  intubado y oxigenando bien daba "0 mmHg" y no dejaba probar. Aca se
+   *  calcula con la FiO2 que el paciente esta recibiendo de verdad.
+   *
+   *  Cuando no hay gasometria util se cae al cociente de saturacion sobre
+   *  FiO2, que es lo que se hace al lado de la cama y lo que admite la
+   *  definicion global de SDRA (Matthay AJRCCM 2024). La equivalencia que se
+   *  usa es la habitual: una saturacion sobre FiO2 de 190 anda por un
+   *  PaO2/FiO2 de 150. */
+  public oxygenation(): { met: boolean; label: string } {
+    const { vitals, ventilator } = usePatientStore.getState();
+    const fio2 = Math.max(0.21, ventilator.fio2Effective || ventilator.fio2 || 0.21);
+    if (vitals.paO2 > 20) {
+      const pf = vitals.paO2 / fio2;
+      return { met: pf >= PF_MIN, label: `PaO₂/FiO₂ ${pf.toFixed(0)}` };
+    }
+    const sf = vitals.spo2 / fio2;
+    return { met: sf >= SF_MIN, label: `SpO₂/FiO₂ ${sf.toFixed(0)}` };
   }
 
   /** Lo que el alumno aprieta: valora y deja el resultado en pantalla. */

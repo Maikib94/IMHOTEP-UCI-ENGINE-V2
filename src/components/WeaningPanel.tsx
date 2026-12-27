@@ -89,7 +89,7 @@ export const WeaningPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
             {phase === 'no_apto' && (
               <div className="mt-2 text-[11px] text-amber-300 leading-snug">
                 {faltan.length === 1
-                  ? `Falta una condición: ${faltan[0].label.toLowerCase()}.`
+                  ? `Falta una condición: ${faltan[0].label}.`
                   : `Faltan ${faltan.length} condiciones para probar.`}
               </div>
             )}
