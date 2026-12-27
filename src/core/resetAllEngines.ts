@@ -15,6 +15,7 @@
 // por legibilidad.
 
 import { ThermoEngine }      from './ThermoEngine';
+import { WeaningEngine } from './WeaningEngine';
 import { MicrobiologyEngine } from './MicrobiologyEngine';
 import { EndocrineEngine } from './EndocrineEngine';
 import { HematologyEngine } from './HematologyEngine';
@@ -43,6 +44,7 @@ export function resetAllEngines(): void {
   // explicitamente despues si necesita reproducibilidad — ver src/core/rng.ts.
   EndocrineEngine.getInstance().reset();
   ThermoEngine.getInstance().reset();
+  WeaningEngine.getInstance().reset();
   HematologyEngine.getInstance().reset();
   ObstetricEngine.getInstance().reset();
   resetRng();

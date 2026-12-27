@@ -11,6 +11,8 @@ import CommandPalette from './components/CommandPalette';
 import EmergencyActions from './components/EmergencyActions';
 import type { PanelId } from './data/commandCatalog';
 import LabPanel from './components/LabPanel';
+import { WeaningPanel } from './components/WeaningPanel';
+import { WeaningEngine } from './core/WeaningEngine';
 import WaveformMonitor from './components/WaveformMonitor';
 import { ARDSStatusBar } from './components/ARDSStatusBar';
 import VitalSignsPanel from './components/VitalSignsPanel';
@@ -80,6 +82,8 @@ var MonitorApp: React.FC = function () {
   var piccoMode = useMonitoringStore(s => s.invasiveMode);
 
   var [showLab, setShowLab] = useState(false);
+  // Destete: la valoracion se corre al abrir, asi el alumno ve donde esta parado.
+  const [showWeaning, setShowWeaning] = useState(false);
   var [showVent, setShowVent] = useState(false);
   var [showInstructor, setShowInstructor]   = useState(false);
   var [showECMOCRRT, setShowECMOCRRT]       = useState(false);
@@ -188,6 +192,7 @@ var MonitorApp: React.FC = function () {
         onOpenPanel={openPanelById}
       />
       <LabPanel isOpen={showLab} onClose={() => setShowLab(false)} />
+      {showWeaning && <WeaningPanel onClose={() => setShowWeaning(false)} />}
       <ImagingPanel isOpen={showImaging} onClose={() => setShowImaging(false)} />
       <CustomCaseModal open={showCustomCase} onClose={() => setShowCustomCase(false)} />
 
@@ -288,6 +293,16 @@ var MonitorApp: React.FC = function () {
           </button>
           {isVentConnected && (
             <button type="button" onClick={() => setShowVent(true)} style={{ background: '#0a2a0a', border: '1px solid rgba(52,211,153,0.4)', borderRadius: 4, color: '#34d399', fontWeight: 700, fontSize: '0.55rem', padding: '3px 8px', cursor: 'pointer', marginLeft: 2 }}>ARM</button>
+          )}
+          {isVentConnected && (
+            <button
+              type="button"
+              onClick={() => { WeaningEngine.getInstance().progressWeaning(); setShowWeaning(true); }}
+              title="Valorar si ya puede salir del respirador"
+              style={{ background: '#083344', border: '1px solid rgba(34,211,238,0.4)', borderRadius: 4, color: '#67e8f9', fontWeight: 700, fontSize: '0.55rem', padding: '3px 8px', cursor: 'pointer', marginLeft: 2 }}
+            >
+              PROGRESAR DESTETE
+            </button>
           )}
           {/* Quick Access toggle */}
           <button

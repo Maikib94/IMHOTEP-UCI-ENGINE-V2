@@ -432,6 +432,84 @@ export interface FeverAlert {
   resolvedAtSimS: number | null;
 }
 
+// ─── DESTETE Y EXTUBACION ────────────────────────────────────────────────────
+//
+//  Sacar a alguien del respirador no es apretar un boton: es decidir si ya
+//  puede, probarlo, mirar como lo tolera y recien ahi extubar. Esa secuencia
+//  es la que se modela aca, y es la parte del manejo donde mas se aprende
+//  mirando numeros: el indice de respiracion rapida y superficial, la presion
+//  de oclusion, la fuerza inspiratoria. El alumno los lee y decide.
+//
+//  Las fases van en un solo sentido salvo que el alumno vuelva a empezar.
+
+export type WeaningPhase =
+  /** Nadie pidio progresar el destete todavia. */
+  | 'sin_iniciar'
+  /** Se valoro y el paciente no esta en condiciones: se ve que falta. */
+  | 'no_apto'
+  /** Prueba de ventilacion espontanea corriendo. */
+  | 'prueba_en_curso'
+  | 'prueba_superada'
+  | 'prueba_fallida'
+  | 'extubado'
+  /** Extubado y hubo que volver a intubarlo. */
+  | 'reintubado';
+
+/** Una condicion de la valoracion, con el valor que se midio. */
+export interface WeaningCriterion {
+  id: string;
+  /** Que se mira, en las palabras en que se dice en la cabecera. */
+  label: string;
+  /** El valor medido, como se lee en el monitor. */
+  value: string;
+  met: boolean;
+}
+
+/** Lo que se mira mientras corre la prueba. */
+export interface SBTMetrics {
+  /** Indice de respiracion rapida y superficial, f/Vt en L. */
+  rsbi: number;
+  /** Frecuencia espontanea del paciente. */
+  spontaneousRR: number;
+  vtMl: number;
+  /** Presion de oclusion en los primeros 100 ms, cmH2O. */
+  p01: number;
+  /** Presion inspiratoria maxima, negativa, cmH2O. */
+  mip: number;
+  spo2: number;
+  heartRate: number;
+  /** Signos que se ven, no se miden. */
+  diaphoresis: boolean;
+  accessoryMuscles: boolean;
+}
+
+export type SBTMode = 'presion_soporte' | 'tubo_en_t';
+
+export interface WeaningState {
+  phase: WeaningPhase;
+  criteria: WeaningCriterion[];
+  sbtStartedAtS: number | null;
+  /** Segundos simulados que lleva la prueba. */
+  sbtElapsedS: number;
+  sbtMode: SBTMode | null;
+  metrics: SBTMetrics | null;
+  /** Por que fallo la prueba o la extubacion, en palabras. */
+  failureReason: string | null;
+  /** Dias de respirador al empezar la prueba: el diafragma se debilita. */
+  ventDaysAtStart: number;
+}
+
+export const WEANING_INITIAL: WeaningState = {
+  phase: 'sin_iniciar',
+  criteria: [],
+  sbtStartedAtS: null,
+  sbtElapsedS: 0,
+  sbtMode: null,
+  metrics: null,
+  failureReason: null,
+  ventDaysAtStart: 0,
+};
+
 export interface DailyLabRequest {
   /** Dia simulado del control. El dia 1 lo cubre la rutina de ingreso. */
   day: number;
@@ -692,6 +770,8 @@ interface PatientState {
    *  los ignorados: lo que el alumno decidio ante cada pico es justamente lo
    *  que el instructor quiere mirar despues. */
   feverAlerts: FeverAlert[];
+  /** Donde esta parado el destete. Lo lleva WeaningEngine. */
+  weaning: WeaningState;
   redBloodCellMass: number;
   crystalloidAccumulated: number;
   prbcUnitsGiven: number;
@@ -773,6 +853,10 @@ interface PatientState {
   raiseFeverAlert: (alert: FeverAlert) => void;
   /** Cierra el aviso abierto con lo que eligio el alumno. */
   resolveFeverAlert: (id: string, action: FeverAlertAction, atSimS: number) => void;
+  /** Cambia lo que haya cambiado del destete. Lo llama WeaningEngine. */
+  patchWeaning: (patch: Partial<WeaningState>) => void;
+  /** Vuelve el destete a cero: caso nuevo, o el alumno empieza de nuevo. */
+  resetWeaning: () => void;
   setRedBloodCellMass: (m: number) => void;
   setCrystalloidAccumulated: (v: number) => void;
   setInstantResults: (v: boolean) => void;
@@ -824,6 +908,7 @@ export const usePatientStore = create<PatientState>((set) => ({
   gcsPenalties: {},
   tempOffsets: {},
   feverAlerts: [],
+  weaning: WEANING_INITIAL,
   redBloodCellMass: RBC_MASS_NORMAL,
   crystalloidAccumulated: 0,
   profile: null,
@@ -872,6 +957,8 @@ export const usePatientStore = create<PatientState>((set) => ({
     if (Math.abs(next - prev) < 1e-6) return s;
     return { gcsPenalties: { ...s.gcsPenalties, [source]: next } };
   }),
+  patchWeaning: (patch) => set((s) => ({ weaning: { ...s.weaning, ...patch } })),
+  resetWeaning: () => set({ weaning: WEANING_INITIAL }),
   raiseFeverAlert: (alert) => set((s) => ({ feverAlerts: [...s.feverAlerts, alert] })),
 
   resolveFeverAlert: (id, action, atSimS) => set((s) => ({
