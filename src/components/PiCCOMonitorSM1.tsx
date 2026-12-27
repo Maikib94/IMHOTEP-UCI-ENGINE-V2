@@ -8,6 +8,8 @@
 //   CFI:  Jabot CCM 2009; CPI: Fincke JACC 2004
 
 import React, { useMemo } from 'react';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { WORK_PANEL_OVERLAY, panelMaxHeight } from './panelLayout';
 import { useMonitoringStore, type PiCCOSnapshot } from '../store/useMonitoringStore';
 import { usePatientStore }  from '../store/usePatientStore';
 import { useTimeStore }     from '../store/useTimeStore';
@@ -293,6 +295,7 @@ interface PiCCOMonitorSM1Props {
 }
 
 export default function PiCCOMonitorSM1({ isOpen, onClose }: PiCCOMonitorSM1Props) {
+  useEscapeToClose(isOpen, onClose);
   const snap        = useMonitoringStore(s => s.piccoSnapshot);
   const count       = useMonitoringStore(s => s.thermodilutionCount);
   const lastSimS    = useMonitoringStore(s => s.lastThermodilutionSimS);
@@ -323,7 +326,7 @@ export default function PiCCOMonitorSM1({ isOpen, onClose }: PiCCOMonitorSM1Prop
 
   return (
     <div style={{
-      position: 'fixed', inset: 0, zIndex: 800,
+      ...WORK_PANEL_OVERLAY, zIndex: 800,
       background: 'rgba(0,0,0,0.82)', display: 'flex',
       alignItems: 'center', justifyContent: 'center',
       backdropFilter: 'blur(4px)',
@@ -333,7 +336,7 @@ export default function PiCCOMonitorSM1({ isOpen, onClose }: PiCCOMonitorSM1Prop
       {/* ── Shell fotorrealista ─────────────────────────────────────────── */}
       <div style={{
         display: 'grid', gridTemplateColumns: '1fr 108px', gap: 12,
-        width: '92vw', maxWidth: 980, maxHeight: '90vh',
+        width: '92vw', maxWidth: 980, maxHeight: panelMaxHeight(90),
         background: shellBg,
         borderRadius: 18, padding: 18, overflow: 'hidden',
         boxShadow: photoreal

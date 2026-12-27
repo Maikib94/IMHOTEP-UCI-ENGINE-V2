@@ -44,6 +44,10 @@ import { useMortalityStore }           from './store/useMortalityStore';
 
 var MONO = "'JetBrains Mono', monospace";
 
+/** Segundos simulados dentro de los cuales una conexion de ventilador se
+ *  considera parte del arranque del caso y no una intubacion del alumno. */
+const CASE_START_GRACE_S = 60;
+
 function fmtT(t: number): string {
   var h = Math.floor(t / 3600) % 24;
   var m = Math.floor((t % 3600) / 60);
@@ -115,12 +119,14 @@ var MonitorApp: React.FC = function () {
     return () => { e.destroy(); };
   }, []);
 
-  // Auto-abrir panel ARM cuando se conecta el ventilador — y cerrarlo cuando
-  // se desconecta. Sin la segunda mitad, un caso en canula nasal arrancaba
-  // con la unidad de respiracion mecanica abierta por delante del monitor,
-  // heredada del estado anterior, y marcando "sin ventilacion".
+  // La consola se abre sola cuando SE INTUBA durante el caso, que es el momento
+  // en que uno quiere verla, y se cierra sola al desconectar el ventilador.
+  // Un caso que arranca ya en ARM no la abre: en una PC tapaba el monitor
+  // entero desde el primer segundo y habia que cerrarla para ver al paciente.
   useEffect(() => {
-    setShowVent(isVentConnected);
+    if (!isVentConnected) { setShowVent(false); return; }
+    const empezando = useTimeStore.getState().simulatedElapsed < CASE_START_GRACE_S;
+    if (!empezando) setShowVent(true);
   }, [isVentConnected]);
 
   // Ctrl+K / Cmd+K — paleta de comandos. Se captura en window para que

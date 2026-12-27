@@ -3,6 +3,8 @@
 // Refs: Schmidt M ICM 2013; Lichtenstein DA Chest 2015; Gattinoni NEJM 2020.
 
 import React, { useState, useCallback } from 'react';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { WORK_PANEL_OVERLAY } from './panelLayout';
 import { ImagingEngine, useImagingStore } from '../core/ImagingEngine';
 import type { ImagingModality } from '../core/ImagingEngine';
 import { MODALITY_LABELS } from '../core/ImagingEngine';
@@ -31,6 +33,7 @@ interface Props {
 }
 
 export default function ImagingPanel({ isOpen, onClose }: Props) {
+  useEscapeToClose(isOpen, onClose);
   const [tab, setTab]       = useState<'results' | 'order'>('results');
   const [selected, setSelected] = useState<string | null>(null);
   const completed = useImagingStore(s => s.completed);
@@ -48,7 +51,7 @@ export default function ImagingPanel({ isOpen, onClose }: Props) {
   return (
     <div
       style={{
-        position: 'fixed', inset: 0, zIndex: 8000,
+        ...WORK_PANEL_OVERLAY, zIndex: 8000,
         background: 'rgba(0,0,0,0.75)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}

@@ -4,6 +4,7 @@
 /* eslint-disable react/forbid-dom-props */
 
 import React, { useState } from 'react';
+import { WORK_PANEL_OVERLAY, panelMaxHeight } from './panelLayout';
 import { usePatientStore } from '../store/usePatientStore';
 import { useScenarioStore } from '../store/useScenarioStore';
 import { usePathologyStore } from '../store/usePathologyStore';
@@ -184,7 +185,7 @@ export function PatientInfoModal() {
   return (
     <div
       style={{
-        position: 'fixed', inset: 0, zIndex: 3000,
+        ...WORK_PANEL_OVERLAY, zIndex: 3000,
         background: 'rgba(0,0,0,0.75)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}
@@ -192,7 +193,7 @@ export function PatientInfoModal() {
     >
       <div style={{
         background: C.bg, border: `1px solid ${C.border}`,
-        borderRadius: 16, width: '680px', maxWidth: '96vw', maxHeight: '88vh',
+        borderRadius: 16, width: '680px', maxWidth: '96vw', maxHeight: panelMaxHeight(88),
         overflowY: 'auto', padding: 24, boxShadow: '0 25px 60px rgba(0,0,0,0.7)',
         fontFamily: 'ui-sans-serif, system-ui, sans-serif',
       }}>

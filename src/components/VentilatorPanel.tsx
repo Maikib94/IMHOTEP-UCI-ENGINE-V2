@@ -3,6 +3,8 @@
 /* eslint-disable react/forbid-dom-props */
 
 import React, { useEffect, useRef, useCallback, useState } from 'react';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { WORK_PANEL_OVERLAY, panelMaxHeight } from './panelLayout';
 import { usePatientStore, VentilatorMode } from '../store/usePatientStore';
 import { usePathologyStore } from '../store/usePathologyStore';
 import { RespiratoryEngine } from '../core/RespiratoryEngine';
@@ -516,6 +518,9 @@ export default function VentilatorPanel({ isOpen, onClose }: VentilatorPanelProp
     onClose();
   };
 
+  // Escape cierra la consola, como en cualquier panel de la pantalla.
+  useEscapeToClose(isOpen, handleClose);
+
   if (!isOpen) return null;
 
   // Valores derivados
@@ -585,17 +590,20 @@ export default function VentilatorPanel({ isOpen, onClose }: VentilatorPanelProp
     // Overlay oscuro
     <div
       style={{
-        position: 'fixed', inset: 0, zIndex: 1000,
-        background: 'rgba(0,0,0,0.80)',
+        ...WORK_PANEL_OVERLAY, zIndex: 1000,
+        // Mas claro y sin desenfoque: con la consola abierta se siguen leyendo
+        // los signos vitales de atras, que es lo que se mira mientras se
+        // cambia un parametro.
+        background: 'rgba(0,0,0,0.62)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        backdropFilter: 'blur(4px)',
+        padding: 10,
       }}
       onClick={e => { if (e.target === e.currentTarget) handleClose(); }}
     >
       {/* Modal panel */}
       <div style={{
         width: '94vw', maxWidth: 1300,
-        height: '92vh', maxHeight: 900,
+        height: panelMaxHeight(94), maxHeight: 900,
         background: C.bgModal,
         border: `1px solid ${C.border}`,
         borderRadius: 12,
