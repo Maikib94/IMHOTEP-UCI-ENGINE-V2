@@ -409,6 +409,29 @@ export interface LabOrder {
  *  UCI no deja a un paciente sin control diario porque el medico no respondio,
  *  y dejar la pantalla sin resultados se leeria como una falla del simulador.
  *  La diferencia queda registrada en `state`, que es lo que el instructor mira. */
+/** Que se decidio ante un pico febril. */
+export type FeverAlertAction = 'ignorar' | 'cultivos' | 'antipiretico' | 'rotar_atb';
+
+/** Un pico febril que pide una decision.
+ *
+ *  La fiebre en una UCI no es un numero en la pantalla: es el momento en que
+ *  alguien decide si saca cultivos, si baja la temperatura, si cambia el
+ *  antibiotico o si no hace nada porque ya sabe de donde viene. Quedan
+ *  registrados los cuatro, el "no hacer nada" incluido, porque ignorar un pico
+ *  es una decision y a veces es la correcta. */
+export interface FeverAlert {
+  id: string;
+  /** Momento del pico, en segundos simulados. */
+  atSimS: number;
+  /** Temperatura que disparo el aviso. */
+  temperatureC: number;
+  /** De donde viene esta fiebre, segun ThermoEngine. */
+  etiology: string;
+  /** Lo que eligio el alumno, o null mientras el aviso sigue abierto. */
+  action: FeverAlertAction | null;
+  resolvedAtSimS: number | null;
+}
+
 export interface DailyLabRequest {
   /** Dia simulado del control. El dia 1 lo cubre la rutina de ingreso. */
   day: number;
@@ -658,6 +681,17 @@ interface PatientState {
    *  siendo uno solo, el valor en pantalla sigue siendo entero y la
    *  penalizacion no se pisa entre dominios. */
   gcsPenalties: Record<string, number>;
+  /** Grados centigrados que otros dominios suman o restan a la temperatura,
+   *  por dominio. Mismo motivo que gcsPenalties: la temperatura la escribe
+   *  CardiovascularEngine en absoluto en cada tick, asi que un dominio que la
+   *  toque por su cuenta se la pisa. Aca se publica el aporte y el motor
+   *  cardiovascular lo suma a su objetivo. Con signo: la infeccion sube, un
+   *  antipiretico baja. */
+  tempOffsets: Record<string, number>;
+  /** Avisos de pico febril, el mas nuevo al final. Se guardan todos, tambien
+   *  los ignorados: lo que el alumno decidio ante cada pico es justamente lo
+   *  que el instructor quiere mirar despues. */
+  feverAlerts: FeverAlert[];
   redBloodCellMass: number;
   crystalloidAccumulated: number;
   prbcUnitsGiven: number;
@@ -733,6 +767,12 @@ interface PatientState {
   setHemorrhageRate: (v: number) => void;
   /** Publica la penalizacion de Glasgow de un dominio, en puntos y positiva. */
   setGcsPenalty: (source: string, points: number) => void;
+  /** Publica el aporte de un dominio a la temperatura, en grados, con signo. */
+  setTempOffset: (source: string, celsius: number) => void;
+  /** Abre un aviso de pico febril. Lo llama ThermoEngine. */
+  raiseFeverAlert: (alert: FeverAlert) => void;
+  /** Cierra el aviso abierto con lo que eligio el alumno. */
+  resolveFeverAlert: (id: string, action: FeverAlertAction, atSimS: number) => void;
   setRedBloodCellMass: (m: number) => void;
   setCrystalloidAccumulated: (v: number) => void;
   setInstantResults: (v: boolean) => void;
@@ -782,6 +822,8 @@ export const usePatientStore = create<PatientState>((set) => ({
   bloodVolume: BV_NORMAL,
   hemorrhageRate: 0,
   gcsPenalties: {},
+  tempOffsets: {},
+  feverAlerts: [],
   redBloodCellMass: RBC_MASS_NORMAL,
   crystalloidAccumulated: 0,
   profile: null,
@@ -829,6 +871,20 @@ export const usePatientStore = create<PatientState>((set) => ({
     const prev = s.gcsPenalties[source] ?? 0;
     if (Math.abs(next - prev) < 1e-6) return s;
     return { gcsPenalties: { ...s.gcsPenalties, [source]: next } };
+  }),
+  raiseFeverAlert: (alert) => set((s) => ({ feverAlerts: [...s.feverAlerts, alert] })),
+
+  resolveFeverAlert: (id, action, atSimS) => set((s) => ({
+    feverAlerts: s.feverAlerts.map(a => a.id === id && a.action === null
+      ? { ...a, action, resolvedAtSimS: atSimS }
+      : a),
+  })),
+
+  setTempOffset: (source, celsius) => set((s) => {
+    const next = isFinite(celsius) ? celsius : 0;
+    const prev = s.tempOffsets[source] ?? 0;
+    if (Math.abs(next - prev) < 1e-4) return s;
+    return { tempOffsets: { ...s.tempOffsets, [source]: next } };
   }),
   setRedBloodCellMass: (m) => set({ redBloodCellMass: Math.max(0, m) }),
   setCrystalloidAccumulated: (v) => set({ crystalloidAccumulated: Math.max(0, v) }),

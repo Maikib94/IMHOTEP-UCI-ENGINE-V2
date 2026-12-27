@@ -14,6 +14,7 @@
 // estado privado), pero se preserva el orden del tick de CronosEngine.ts
 // por legibilidad.
 
+import { ThermoEngine }      from './ThermoEngine';
 import { MicrobiologyEngine } from './MicrobiologyEngine';
 import { EndocrineEngine } from './EndocrineEngine';
 import { HematologyEngine } from './HematologyEngine';
@@ -41,6 +42,7 @@ export function resetAllEngines(): void {
   // o produccion via useScenarioStore.applyScenario()) debe sembrar
   // explicitamente despues si necesita reproducibilidad — ver src/core/rng.ts.
   EndocrineEngine.getInstance().reset();
+  ThermoEngine.getInstance().reset();
   HematologyEngine.getInstance().reset();
   ObstetricEngine.getInstance().reset();
   resetRng();

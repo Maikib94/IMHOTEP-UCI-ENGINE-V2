@@ -122,6 +122,9 @@ export class InfectoEngine {
   private admissionPathogenId: string | null = null;
   private initialized = false;
   private previousCoverageAdequate = false;
+  /** Si el antibiotico que corre cubre al patogeno oculto, ahora mismo. Lo lee
+   *  ThermoEngine para decidir si la fiebre infecciosa cede. */
+  private coverageAdequateNow = false;
 
   private constructor() {}
 
@@ -141,6 +144,7 @@ export class InfectoEngine {
     this.admissionPathogenId = null;
     this.initialized = false;
     this.previousCoverageAdequate = false;
+    this.coverageAdequateNow = false;
   }
 
   public update(dt: number): void {
@@ -152,6 +156,7 @@ export class InfectoEngine {
       // Recuperar gradualmente si sepsis se desactiva
       this.inotropyDebuff      = Math.max(0, this.inotropyDebuff - INOTROPY_RECOVERY_RATE * dt * 2);
       this.capillaryLeakDebuff = Math.max(0, this.capillaryLeakDebuff - 0.00003 * dt);
+      this.coverageAdequateNow = false;
       this._publishToPathology(path);
       return;
     }
@@ -218,6 +223,7 @@ export class InfectoEngine {
     }
 
     this.previousCoverageAdequate = coverageAdequate;
+    this.coverageAdequateNow     = coverageAdequate;
 
     // ── 4. PUBLICAR EFECTOS A PathologyStore ─────────────────────────────────
     this._publishToPathology(path);
@@ -422,6 +428,12 @@ export class InfectoEngine {
       admissionPathogenId:   this.admissionPathogenId,
       coverageResult:        this._buildCoverageResult(status, pathId),
     };
+  }
+
+  /** Si el tratamiento en curso cubre al patogeno. Lo usa ThermoEngine para
+   *  que la fiebre infecciosa ceda solo cuando el antibiotico es el correcto. */
+  public isCoverageAdequate(): boolean {
+    return this.coverageAdequateNow;
   }
 
   /** Debuff de inotropismo para CardiovascularEngine */

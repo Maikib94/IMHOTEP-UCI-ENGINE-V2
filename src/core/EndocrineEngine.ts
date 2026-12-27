@@ -109,10 +109,13 @@ export class EndocrineEngine {
 
     // ── Convergencia exponencial hacia el objetivo ─────────────────────────
     const k = 1 - Math.exp(-dtSeconds / TAU_S);
-    const baseHR   = 78, baseTemp = 36.8, baseRR = 16, baseGCS = 15;
+    const baseHR   = 78, baseRR = 16, baseGCS = 15;
 
     const nextHR   = v.heartRate        + ((baseHR   + hrTarget)    - v.heartRate)        * k;
-    const nextTemp = v.temperature      + ((baseTemp + target.temp) - v.temperature)      * k;
+    // La temperatura ya no se escribe aca. Este motor corre despues del
+    // cardiovascular, asi que su escritura absoluta pisaba el canal
+    // tempOffsets y borraba, por ejemplo, la fiebre de la sepsis en un
+    // hiperosmolar septico. El aporte endocrino lo publica ThermoEngine.
     const nextRR   = v.respiratoryRate  + ((baseRR   + target.rr)   - v.respiratoryRate)  * k;
     const nextGCS  = v.gcs              + ((baseGCS  + target.gcs)  - v.gcs)              * k;
     const nextCO   = v.cardiacOutput    + ((5.0 * target.co)        - v.cardiacOutput)    * k;
@@ -120,7 +123,6 @@ export class EndocrineEngine {
 
     usePatientStore.getState().updateVitals({
       heartRate:       clamp(30, 220, nextHR),
-      temperature:     clamp(32, 43,  nextTemp),
       respiratoryRate: clamp(6,  50,  nextRR),
       // Sin redondear: el paso por tick es de centesimas y Math.round lo
       // devolvia al valor de partida en cada iteracion, con lo que el GCS no
