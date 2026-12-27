@@ -28,3 +28,32 @@ export const WORK_PANEL_OVERLAY: CSSProperties = {
 export function panelMaxHeight(vh: number): string {
   return `calc(${vh}vh - ${TOPBAR_H}px)`;
 }
+
+// ── Ancho ────────────────────────────────────────────────────────────────
+//
+// En una pantalla de PC sobra ancho: un panel pensado para una ventana
+// angosta deja la mitad del monitor en negro y obliga a paginar o a hacer
+// scroll lateral por nada. Cada panel declara hasta donde le sirve crecer,
+// segun lo que muestra, y mas alla de eso se queda quieto para que las
+// lineas no queden demasiado largas para leer.
+
+/** Hasta donde crece cada panel de trabajo, en pixeles. */
+export const PANEL_MAX_W = {
+  /** Consola del respirador: tres curvas y los dos bucles. */
+  consola: 1760,
+  /** Laboratorio: tabla panoramica con una columna por extraccion. */
+  laboratorio: 1760,
+  /** Monitor PiCCO: el esquema y la columna de numeros. */
+  picco: 1280,
+  /** Estudios de imagen: la lista y la placa. */
+  imagenes: 1280,
+  /** Destete: condiciones y metricas de la prueba. */
+  destete: 1100,
+  /** Ficha del paciente: antecedentes y reserva fisiologica. */
+  ficha: 1000,
+} as const;
+
+/** Ancho de un panel de trabajo: toma la pantalla hasta su maximo. */
+export function panelWidth(max: number): CSSProperties {
+  return { width: '96vw', maxWidth: max };
+}

@@ -49,7 +49,7 @@ export const WeaningPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
 
   return (
     <div className="fixed inset-x-0 bottom-0 top-10 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="w-full max-w-2xl max-h-full overflow-y-auto rounded-lg border border-cyan-500/40 bg-[#0b1118] p-4">
+      <div className="w-full max-w-5xl max-h-full overflow-y-auto rounded-lg border border-cyan-500/40 bg-[#0b1118] p-4">
 
         <div className="flex items-start justify-between mb-3">
           <div>
@@ -74,7 +74,7 @@ export const WeaningPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
             <div className="text-[10px] uppercase tracking-wide text-slate-500 mb-1.5">
               Condiciones para probar
             </div>
-            <div className="space-y-1">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-1">
               {criteria.map(c => (
                 <div key={c.id}
                   className={`flex items-center justify-between rounded px-2 py-1 text-xs border ${
@@ -110,7 +110,7 @@ export const WeaningPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
               <div className={`${MONO} text-[11px] text-slate-400`}>{minutos} / 30 min</div>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-3 xl:grid-cols-6 gap-1.5">
               <Metric label="Índice f/Vt" value={metrics.rsbi.toFixed(0)}
                 note="Falla sobre 105" alarm={metrics.rsbi > 105} />
               <Metric label="Frecuencia" value={metrics.spontaneousRR.toFixed(0)} unit="/min"

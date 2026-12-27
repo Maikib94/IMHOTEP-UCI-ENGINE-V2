@@ -9,7 +9,7 @@
 
 import React, { useMemo } from 'react';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
-import { WORK_PANEL_OVERLAY, panelMaxHeight } from './panelLayout';
+import { WORK_PANEL_OVERLAY, panelMaxHeight, panelWidth, PANEL_MAX_W } from './panelLayout';
 import { useMonitoringStore, type PiCCOSnapshot } from '../store/useMonitoringStore';
 import { usePatientStore }  from '../store/usePatientStore';
 import { useTimeStore }     from '../store/useTimeStore';
@@ -336,7 +336,7 @@ export default function PiCCOMonitorSM1({ isOpen, onClose }: PiCCOMonitorSM1Prop
       {/* ── Shell fotorrealista ─────────────────────────────────────────── */}
       <div style={{
         display: 'grid', gridTemplateColumns: '1fr 108px', gap: 12,
-        width: '92vw', maxWidth: 980, maxHeight: panelMaxHeight(90),
+        ...panelWidth(PANEL_MAX_W.picco), maxHeight: panelMaxHeight(90),
         background: shellBg,
         borderRadius: 18, padding: 18, overflow: 'hidden',
         boxShadow: photoreal

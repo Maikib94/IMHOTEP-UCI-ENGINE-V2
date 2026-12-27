@@ -4,7 +4,7 @@
 
 import React, { useEffect, useRef, useCallback, useState } from 'react';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
-import { WORK_PANEL_OVERLAY, panelMaxHeight } from './panelLayout';
+import { WORK_PANEL_OVERLAY, panelMaxHeight, panelWidth, PANEL_MAX_W } from './panelLayout';
 import { usePatientStore, VentilatorMode } from '../store/usePatientStore';
 import { usePathologyStore } from '../store/usePathologyStore';
 import { RespiratoryEngine } from '../core/RespiratoryEngine';
@@ -602,7 +602,7 @@ export default function VentilatorPanel({ isOpen, onClose }: VentilatorPanelProp
     >
       {/* Modal panel */}
       <div style={{
-        width: '94vw', maxWidth: 1300,
+        ...panelWidth(PANEL_MAX_W.consola),
         height: panelMaxHeight(94), maxHeight: 900,
         background: C.bgModal,
         border: `1px solid ${C.border}`,
