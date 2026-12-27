@@ -280,6 +280,7 @@ export const useScenarioStore = create<ScenarioStoreState>((set, get) => ({
       // Sin esto, el caso nuevo abre con los analisis del caso anterior en la
       // tabla y con su pedido del control diario a medio contestar.
       patient.clearLabOrders();
+      patient.resetWeaning();
       patient.setBloodVolume(scenario.initialBloodVolumeMl ?? 5000);
       usePharmacologyStore.getState().resetAll();
       // Reset de TODOS los singletons de motor (16 motores + ImagingEngine).

@@ -15,6 +15,7 @@ import { ThermoEngine }        from './ThermoEngine';
 import { PharmacologyEngine } from './PharmacologyEngine';
 import { CardiovascularEngine } from './CardiovascularEngine';
 import { RespiratoryEngine } from './RespiratoryEngine';
+import { WeaningEngine } from './WeaningEngine';
 import { AcidBaseEngine } from './AcidBaseEngine';
 import { RenalEngine } from './RenalEngine';
 import { NeuroEngine } from './NeuroEngine';
@@ -226,6 +227,8 @@ export class CronosEngine {
     PharmacologyEngine.getInstance().update(dt);
     RenalEngine.getInstance().update(dt);                 // ← drena bloodVolume por diuresis
     RespiratoryEngine.getInstance().update(dt);           // ← escribe pMean
+    // El destete lee la mecanica de este mismo tick, asi que va despues.
+    WeaningEngine.getInstance().update(dt);
     CardiovascularEngine.getInstance().updateHemodynamics(dt); // ← lee vol+pMean+debuffs
 
     // ─── HIDRATACIÓN DE MANTENIMIENTO ───────────────────────────────────────────
