@@ -52,6 +52,7 @@ import { usePatientStore }      from '../store/usePatientStore';
 import { usePathologyStore }    from '../store/usePathologyStore';
 import { useTimeStore }         from '../store/useTimeStore';
 import { InfectoEngine }        from './InfectoEngine';
+import { usePharmacologyStore } from '../store/usePharmacologyStore';
 import { rand }                 from './rng';
 
 const H = 3600;
@@ -127,6 +128,38 @@ const ENDOCRINE_TEMP_C: Record<string, number> = {
  *  constante con la que venia funcionando EndocrineEngine. */
 const ENDOCRINE_TAU_S = 180;
 
+// ─── Alarma de pico febril ───────────────────────────────────────────────────
+//
+// Lo que se avisa es el PICO, no el hecho de estar febril. Un paciente que
+// lleva tres dias en 39 no genera un aviso nuevo cada rato: ya se sabe que
+// esta febril. Lo que pide una decision es la subida.
+//
+// Por eso hay dos formas de disparar, segun la curva de la etiologia:
+//
+//   - La fiebre que pica (la infecciosa): avisa cuando arranca cada pico, y
+//     se rearma cuando el pico se termina. Asi el aviso llega una vez por
+//     pico, que es como lo vive una guardia.
+//   - La fiebre que es una meseta (la central, la hipermetabolica): avisa al
+//     cruzar el umbral y no vuelve a avisar hasta que la temperatura baja del
+//     umbral de rearme. Sin esa histeresis, una fiebre que oscila medio grado
+//     alrededor del umbral llenaria la pantalla.
+//
+// El umbral es el de la definicion habitual de fiebre en UCI.
+const FEVER_ALERT_C   = 38.3;
+const FEVER_REARM_C   = 38.0;
+/** Subida sobre la meseta a partir de la cual se considera que hay un pico. */
+const FEVER_PEAK_C    = 0.25;
+/** Minimo entre avisos, para que dos picos encadenados no avisen dos veces. */
+const FEVER_MIN_GAP_S = 2 * H;
+
+/** Grados que quita un antipiretico con la concentracion saturada. */
+const ANTIPYRETIC_EMAX_C = 1.1;
+/** Concentracion normalizada a la que el antipiretico da la mitad de su
+ *  efecto. Baja a proposito: el paracetamol sigue bajando la fiebre cuando ya
+ *  le queda un tercio de la concentracion pico, que es lo que hace que una
+ *  dosis dure de cuatro a seis horas y no dos. */
+const ANTIPYRETIC_EC50 = 0.15;
+
 /** Cuanto responde cada etiologia a un antipiretico. La fiebre central apenas
  *  responde, y conviene que el alumno lo vea: es el dato que la distingue. */
 const ANTIPYRETIC_RESPONSE: Record<FeverEtiology, number> = {
@@ -186,6 +219,11 @@ export class ThermoEngine {
 
   private plateauC = 0;
   private peakC = 0;
+  /** true mientras la temperatura siga por encima del umbral de rearme: hasta
+   *  que baje, el pico en curso es el mismo y no se vuelve a avisar. */
+  private alertArmed = true;
+  private lastAlertAtS = -Infinity;
+  private alertCounter = 0;
   /** Cuanto queda de la fiebre infecciosa tras la cobertura antibiotica. El
    *  pico se escala con esto: una infeccion que cede deja de picar. */
   private coverageFactor = 1;
@@ -209,6 +247,9 @@ export class ThermoEngine {
     this.plateauC = 0;
     this.peakC = 0;
     this.coverageFactor = 1;
+    this.alertArmed = true;
+    this.lastAlertAtS = -Infinity;
+    this.alertCounter = 0;
     usePatientStore.getState().setTempOffset('patologia', 0);
   }
 
@@ -248,6 +289,42 @@ export class ThermoEngine {
     const net = raw > 0 ? Math.max(0, raw - antipyretic) : raw;
 
     pat.setTempOffset('patologia', net);
+
+    this._checkFeverAlert(pat);
+  }
+
+  /** Avisa de un pico febril, una vez por pico. */
+  private _checkFeverAlert(pat: ReturnType<typeof usePatientStore.getState>): void {
+    const tempC = isFinite(pat.vitals.temperature) ? pat.vitals.temperature : 37;
+    const now   = useTimeStore.getState().simulatedElapsed;
+
+    // El pico termino, o la fiebre cedio: el proximo aviso vuelve a estar
+    // disponible.
+    if (tempC < FEVER_REARM_C || this.peakC < 0.05) this.alertArmed = true;
+
+    if (!this.alertArmed) return;
+    if (tempC < FEVER_ALERT_C) return;
+    if (now - this.lastAlertAtS < FEVER_MIN_GAP_S) return;
+
+    // El primer aviso es siempre el de estar febril: el alumno acaba de
+    // recibir al paciente y tiene que enterarse. A partir de ahi, donde la
+    // fiebre pica se avisa de cada pico, y donde es una meseta no se vuelve a
+    // avisar hasta que ceda y vuelva a subir.
+    const picaEstaFiebre = this.etiology === 'infecciosa';
+    if (this.alertCounter > 0 && picaEstaFiebre && this.peakC < FEVER_PEAK_C) return;
+
+    this.alertArmed   = false;
+    this.lastAlertAtS = now;
+    this.alertCounter += 1;
+
+    pat.raiseFeverAlert({
+      id:             'fever_' + this.alertCounter + '_' + Math.round(now),
+      atSimS:         now,
+      temperatureC:   parseFloat(tempC.toFixed(1)),
+      etiology:       this.etiology,
+      action:         null,
+      resolvedAtSimS: null,
+    });
   }
 
   public getState(): ThermoState {
@@ -429,12 +506,26 @@ export class ThermoEngine {
 
   // ── Antipireticos ──────────────────────────────────────────────────────────
 
-  /** Grados que el antipiretico le saca a ESTA fiebre. Lo publica quien
-   *  administra el farmaco en tempOffsets['antipiretico'], en negativo, y aca
-   *  se pondera segun lo que responda la etiologia. */
+  /** Grados que el antipiretico le saca a ESTA fiebre.
+   *
+   *  Sale de la concentracion de paracetamol por una curva que satura, no de
+   *  una resta lineal: a dosis plena baja alrededor de un grado y el efecto
+   *  aguanta de cuatro a seis horas, en vez de irse con la concentracion.
+   *  Despues se pondera por la etiologia, porque una fiebre central apenas le
+   *  responde y esa es justamente la pista que la delata.
+   *
+   *  Tambien se respeta lo que otro dominio publique en
+   *  tempOffsets['antipiretico'], para no cerrarle la puerta a otro
+   *  antipiretico mas adelante. */
   private _antipyreticRelief(): number {
-    const raw = usePatientStore.getState().tempOffsets['antipiretico'] ?? 0;
-    if (raw >= 0) return 0;
-    return Math.abs(raw) * ANTIPYRETIC_RESPONSE[this.etiology];
+    const cp = usePharmacologyStore.getState().plasmaConcentrations['paracetamol_iv'] ?? 0;
+    const porFarmaco = cp > 0
+      ? ANTIPYRETIC_EMAX_C * cp / (cp + ANTIPYRETIC_EC50)
+      : 0;
+
+    const publicado = usePatientStore.getState().tempOffsets['antipiretico'] ?? 0;
+    const porCanal = publicado < 0 ? Math.abs(publicado) : 0;
+
+    return (porFarmaco + porCanal) * ANTIPYRETIC_RESPONSE[this.etiology];
   }
 }

@@ -46,6 +46,8 @@ export type DrugId =
   | 'levothyroxine_iv'
   | 'propylthiouracil_oral'
   | 'methimazole_oral'
+  // Antipireticos
+  | 'paracetamol_iv'
   // Hematológico
   | 'tranexamic_acid_iv'
   | 'vitamin_k_iv'
@@ -247,6 +249,19 @@ export const DRUG_CATALOG: Record<DrugId, DrugCatalogEntry> = {
     id: 'methylene_blue', halfLifeMin: 300, vdLkg: 2.0, inputUnit: 'mg/kg/h',
     pd: { ...ZERO_PD,
       vasoplegiaRev: 2.0,   // inhibidor NOS → bloquea vasodilatación
+    },
+  },
+
+  // ── ANTIPIRETICOS ───────────────────────────────────────────────────────────
+  //  No existia ninguno en el catalogo: la unica forma de bajar la temperatura
+  //  era sedar al paciente. El efecto no va por thermoDepression, que es
+  //  hipotermia farmacologica y enfriaria tambien a quien no tiene fiebre: el
+  //  antipiretico solo le quita grados a la fiebre, y ademas no todas las
+  //  fiebres le responden igual. Lo pondera ThermoEngine segun la etiologia.
+  paracetamol_iv: {
+    id: 'paracetamol_iv', halfLifeMin: 150, vdLkg: 0.9, inputUnit: 'mg/h',
+    pd: { ...ZERO_PD,
+      antiInflammatoryStrength: 0.2,  // inhibicion COX central, leve
     },
   },
 

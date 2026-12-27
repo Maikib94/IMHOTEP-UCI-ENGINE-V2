@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { usePatientStore }  from '../store/usePatientStore';
+import { sacarCultivos, darAntipiretico, marcarRotacionAntibiotica, ignorarPicoFebril } from '../core/feverActions';
 import { usePathologyStore } from '../store/usePathologyStore';
 import { useTimeStore }      from '../store/useTimeStore';
 import { triggerNIBPNow }    from '../hooks/useNIBPCycle';
@@ -7,6 +8,16 @@ import { NIBPCuffProgress }  from './NIBPCuffAnimation';
 
 // Tailwind arbitrary class — reemplaza todos los style={{ fontFamily: MONO }} del archivo.
 // Equivalente exacto de "'JetBrains Mono', monospace" sin inline style.
+/** Como se lee en pantalla el origen que calculo ThermoEngine. */
+const ORIGEN_FIEBRE: Record<string, string> = {
+  infecciosa:      'Compatible con foco infeccioso',
+  central:         'Fiebre central — responde poco a antipiréticos',
+  hipermetabolica: 'Estado hipermetabólico',
+  inflamatoria:    'Respuesta inflamatoria, sin foco',
+  hipotermia:      'Origen sin determinar',
+  ninguna:         'Origen sin determinar',
+};
+
 const MONO_CLASS = "[font-family:'JetBrains_Mono',monospace]";
 
 // Formateador seguro con clamp para evitar desbordamiento 4 dígitos imposibles
@@ -61,6 +72,10 @@ export default function VitalSignsPanel() {
   });
 
   // SpO2 Artifact State — colorClass reemplaza el campo color (hex)
+  // Aviso de pico febril: lo abre ThermoEngine y se cierra con lo que elija el
+  // alumno. Vive arriba del todo porque es lo que pide una decision ahora.
+  const feverAlert = usePatientStore(st => st.feverAlerts.find(a => a.action === null));
+
   const [spo2Art, setSpo2Art] = useState({
     value:      '--',
     colorClass: 'text-cyan-400',
@@ -161,6 +176,51 @@ export default function VitalSignsPanel() {
 
   return (
     <div className="w-full h-full flex flex-col gap-1 overflow-y-auto overflow-x-hidden min-w-0 pr-1">
+
+      {/* ── Pico febril ──────────────────────────────────────────────────────
+          Las cuatro salidas de una guardia ante un pico: ya se sabe de donde
+          viene, buscar el foco, bajarla, o cambiar el esquema. Ignorar tambien
+          queda registrado, porque es una decision y a veces es la correcta. */}
+      {feverAlert && (
+        <div className="shrink-0 rounded border border-amber-500/60 bg-amber-500/10 px-2 py-1.5">
+          <div className={`text-[11px] font-black text-amber-400 ${MONO_CLASS}`}>
+            🌡 PICO FEBRIL {feverAlert.temperatureC.toFixed(1)}°C
+          </div>
+          <div className="text-[9px] text-slate-400 mt-0.5 mb-1.5 leading-tight">
+            {ORIGEN_FIEBRE[feverAlert.etiology] ?? 'Origen sin determinar'}
+          </div>
+          <div className="grid grid-cols-2 gap-1">
+            <button
+              type="button"
+              onClick={() => sacarCultivos(feverAlert.id)}
+              className={`py-1 rounded border border-amber-500/50 bg-black/30 text-amber-300 text-[9px] font-bold ${MONO_CLASS}`}
+            >
+              CULTIVOS
+            </button>
+            <button
+              type="button"
+              onClick={() => darAntipiretico(feverAlert.id)}
+              className={`py-1 rounded border border-amber-500/50 bg-black/30 text-amber-300 text-[9px] font-bold ${MONO_CLASS}`}
+            >
+              PARACETAMOL 1g
+            </button>
+            <button
+              type="button"
+              onClick={() => marcarRotacionAntibiotica(feverAlert.id)}
+              className={`py-1 rounded border border-amber-500/50 bg-black/30 text-amber-300 text-[9px] font-bold ${MONO_CLASS}`}
+            >
+              ROTAR ATB
+            </button>
+            <button
+              type="button"
+              onClick={() => ignorarPicoFebril(feverAlert.id)}
+              className={`py-1 rounded border border-white/10 bg-black/30 text-slate-400 text-[9px] font-bold ${MONO_CLASS}`}
+            >
+              IGNORAR
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* HR Card */}
       <VitalCard title="HR" colorClass="text-[#39ff14]" className="h-[76px] shrink-0">

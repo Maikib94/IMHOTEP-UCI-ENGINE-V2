@@ -409,6 +409,29 @@ export interface LabOrder {
  *  UCI no deja a un paciente sin control diario porque el medico no respondio,
  *  y dejar la pantalla sin resultados se leeria como una falla del simulador.
  *  La diferencia queda registrada en `state`, que es lo que el instructor mira. */
+/** Que se decidio ante un pico febril. */
+export type FeverAlertAction = 'ignorar' | 'cultivos' | 'antipiretico' | 'rotar_atb';
+
+/** Un pico febril que pide una decision.
+ *
+ *  La fiebre en una UCI no es un numero en la pantalla: es el momento en que
+ *  alguien decide si saca cultivos, si baja la temperatura, si cambia el
+ *  antibiotico o si no hace nada porque ya sabe de donde viene. Quedan
+ *  registrados los cuatro, el "no hacer nada" incluido, porque ignorar un pico
+ *  es una decision y a veces es la correcta. */
+export interface FeverAlert {
+  id: string;
+  /** Momento del pico, en segundos simulados. */
+  atSimS: number;
+  /** Temperatura que disparo el aviso. */
+  temperatureC: number;
+  /** De donde viene esta fiebre, segun ThermoEngine. */
+  etiology: string;
+  /** Lo que eligio el alumno, o null mientras el aviso sigue abierto. */
+  action: FeverAlertAction | null;
+  resolvedAtSimS: number | null;
+}
+
 export interface DailyLabRequest {
   /** Dia simulado del control. El dia 1 lo cubre la rutina de ingreso. */
   day: number;
@@ -665,6 +688,10 @@ interface PatientState {
    *  cardiovascular lo suma a su objetivo. Con signo: la infeccion sube, un
    *  antipiretico baja. */
   tempOffsets: Record<string, number>;
+  /** Avisos de pico febril, el mas nuevo al final. Se guardan todos, tambien
+   *  los ignorados: lo que el alumno decidio ante cada pico es justamente lo
+   *  que el instructor quiere mirar despues. */
+  feverAlerts: FeverAlert[];
   redBloodCellMass: number;
   crystalloidAccumulated: number;
   prbcUnitsGiven: number;
@@ -742,6 +769,10 @@ interface PatientState {
   setGcsPenalty: (source: string, points: number) => void;
   /** Publica el aporte de un dominio a la temperatura, en grados, con signo. */
   setTempOffset: (source: string, celsius: number) => void;
+  /** Abre un aviso de pico febril. Lo llama ThermoEngine. */
+  raiseFeverAlert: (alert: FeverAlert) => void;
+  /** Cierra el aviso abierto con lo que eligio el alumno. */
+  resolveFeverAlert: (id: string, action: FeverAlertAction, atSimS: number) => void;
   setRedBloodCellMass: (m: number) => void;
   setCrystalloidAccumulated: (v: number) => void;
   setInstantResults: (v: boolean) => void;
@@ -792,6 +823,7 @@ export const usePatientStore = create<PatientState>((set) => ({
   hemorrhageRate: 0,
   gcsPenalties: {},
   tempOffsets: {},
+  feverAlerts: [],
   redBloodCellMass: RBC_MASS_NORMAL,
   crystalloidAccumulated: 0,
   profile: null,
@@ -840,6 +872,14 @@ export const usePatientStore = create<PatientState>((set) => ({
     if (Math.abs(next - prev) < 1e-6) return s;
     return { gcsPenalties: { ...s.gcsPenalties, [source]: next } };
   }),
+  raiseFeverAlert: (alert) => set((s) => ({ feverAlerts: [...s.feverAlerts, alert] })),
+
+  resolveFeverAlert: (id, action, atSimS) => set((s) => ({
+    feverAlerts: s.feverAlerts.map(a => a.id === id && a.action === null
+      ? { ...a, action, resolvedAtSimS: atSimS }
+      : a),
+  })),
+
   setTempOffset: (source, celsius) => set((s) => {
     const next = isFinite(celsius) ? celsius : 0;
     const prev = s.tempOffsets[source] ?? 0;

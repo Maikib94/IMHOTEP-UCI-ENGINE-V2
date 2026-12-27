@@ -19,6 +19,8 @@ export const DRUG_MAX_DOSES: Record<DrugId, number> = {
   adrenaline:      0.5,    // mcg/kg/min
   vasopressin:     4.0,    // U/h
   methylene_blue:  2.0,    // mg/kg/h
+  // Antipireticos — 1 g IV, la dosis habitual, da cpRatio ~1 (400 x 2,5 h).
+  paracetamol_iv:  400,    // mg
   // Inotrópicos
   dobutamine:      15.0,   // mcg/kg/min
   dopamine:        20.0,   // mcg/kg/min
