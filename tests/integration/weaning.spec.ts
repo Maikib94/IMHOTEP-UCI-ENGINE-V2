@@ -39,7 +39,7 @@ function pacienteListo() {
   const pat = usePatientStore.getState();
   pat.setVentilatorConnected(true);
   pat.updateVitals({
-    pfRatio: 280, pH: 7.38, meanArterialPressure: 78, gcs: 14,
+    paO2: 112, spo2: 97, pH: 7.38, meanArterialPressure: 78, gcs: 14,
     temperature: 37.2, spo2: 97, heartRate: 88, respiratoryRate: 18,
   });
   pat.setFiO2(0.40);
@@ -73,15 +73,24 @@ describe('el destete', () => {
   });
 
   it('no deja probar con oxigenación mala ni con vasopresores altos', () => {
-    usePatientStore.getState().updateVitals({ pfRatio: 110 });
-    expect(criterio('oxigenacion')?.met ?? true).toBe(true); // aun sin valorar
+    usePatientStore.getState().updateVitals({ paO2: 52 });  // P/F de 130
     engine().progressWeaning();
     expect(criterio('oxigenacion')?.met).toBe(false);
+    expect(criterio('oxigenacion')?.value).toContain('PaO₂/FiO₂');
 
     pacienteListo();
     usePharmacologyStore.getState().setInfusionRate('noradrenaline', 0.45);
     engine().progressWeaning();
     expect(criterio('hemodinamia')?.met).toBe(false);
+  });
+
+  it('sin gasometría usa la saturación sobre FiO₂, no un campo del SDRA', () => {
+    // Un paciente sin lesión pulmonar tiene pfRatio en 0 porque ese campo es
+    // del diagnóstico de SDRA. Antes eso trababa el destete de cualquiera.
+    usePatientStore.getState().updateVitals({ paO2: 0, pfRatio: 0, spo2: 97 });
+    engine().progressWeaning();
+    expect(criterio('oxigenacion')?.met).toBe(true);
+    expect(criterio('oxigenacion')?.value).toContain('SpO₂/FiO₂');
   });
 
   it('no deja probar sedado ni con relajante', () => {
