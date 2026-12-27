@@ -122,17 +122,9 @@ export class InfectoEngine {
   private admissionPathogenId: string | null = null;
   private initialized = false;
   private previousCoverageAdequate = false;
-
-  // ── Fiebre ────────────────────────────────────────────────────────────────
-  /** Segundos con cobertura antibiotica adecuada, acumulados. Es lo que hace
-   *  ceder la meseta febril: sin cobertura no baja. */
-  private coveredElapsed = 0;
-  /** Momento (s sim) del proximo pico febril. 0 = todavia sin programar. */
-  private nextPeakAt = 0;
-  /** Amplitud del pico en curso, en grados. */
-  private peakAmplitude = 0;
-  /** Momento (s sim) en que empezo el pico en curso, o null si no hay. */
-  private peakStartedAt: number | null = null;
+  /** Si el antibiotico que corre cubre al patogeno oculto, ahora mismo. Lo lee
+   *  ThermoEngine para decidir si la fiebre infecciosa cede. */
+  private coverageAdequateNow = false;
 
   private constructor() {}
 
@@ -152,11 +144,7 @@ export class InfectoEngine {
     this.admissionPathogenId = null;
     this.initialized = false;
     this.previousCoverageAdequate = false;
-    this.coveredElapsed = 0;
-    this.nextPeakAt = 0;
-    this.peakAmplitude = 0;
-    this.peakStartedAt = null;
-    usePatientStore.getState().setTempOffset('infeccion', 0);
+    this.coverageAdequateNow = false;
   }
 
   public update(dt: number): void {
@@ -168,7 +156,7 @@ export class InfectoEngine {
       // Recuperar gradualmente si sepsis se desactiva
       this.inotropyDebuff      = Math.max(0, this.inotropyDebuff - INOTROPY_RECOVERY_RATE * dt * 2);
       this.capillaryLeakDebuff = Math.max(0, this.capillaryLeakDebuff - 0.00003 * dt);
-      usePatientStore.getState().setTempOffset('infeccion', 0);
+      this.coverageAdequateNow = false;
       this._publishToPathology(path);
       return;
     }
@@ -235,97 +223,10 @@ export class InfectoEngine {
     }
 
     this.previousCoverageAdequate = coverageAdequate;
+    this.coverageAdequateNow     = coverageAdequate;
 
-    // ── 4. FIEBRE ────────────────────────────────────────────────────────────
-    this._updateFever(dt, sepsis.severity, coverageAdequate);
-
-    // ── 5. PUBLICAR EFECTOS A PathologyStore ─────────────────────────────────
+    // ── 4. PUBLICAR EFECTOS A PathologyStore ─────────────────────────────────
     this._publishToPathology(path);
-  }
-
-  // ════════════════════════════════════════════════════════════════════════════
-  // FIEBRE
-  // ════════════════════════════════════════════════════════════════════════════
-  //
-  // Hasta aca la temperatura que declaraba un escenario era una condicion
-  // inicial y nada mas: CardiovascularEngine la lleva a 37 con una constante de
-  // cinco minutos, asi que la meningitis entraba a 40,1 y a los veinte minutos
-  // simulados estaba afebril, con la infeccion intacta. Una UCI no funciona
-  // asi, y sin fiebre no hay nada de que avisar.
-  //
-  // El modelo tiene tres piezas:
-  //
-  //   meseta — proporcional a la severidad de la sepsis, hasta FEVER_MAX_C.
-  //   picos  — cada PEAK_MIN_S a PEAK_MAX_S, que es lo que dispara la alarma.
-  //            Suben y bajan en PEAK_DURATION_S con forma de coseno elevado,
-  //            no de escalon, porque un termometro no salta.
-  //   cesion — con cobertura antibiotica adecuada la meseta decae con
-  //            COVERAGE_TAU_S: a las 24 h queda el 14 %, a las 48 h el 2 %.
-  //            Sin cobertura no cede, que es la leccion.
-  //
-  // El aporte se publica en tempOffsets y lo suma CardiovascularEngine, que es
-  // el dueño de la variable. Escribirlo aca directamente seria repetir el error
-  // que dejo a la eclampsia convulsionando con Glasgow 15.
-
-  /** Grados por encima de 37 que aporta la infeccion con severidad 1. */
-  private static readonly FEVER_MAX_C      = 2.5;
-  private static readonly PEAK_MIN_S       = 6 * 3600;
-  private static readonly PEAK_MAX_S       = 8 * 3600;
-  private static readonly PEAK_DURATION_S  = 90 * 60;
-  private static readonly PEAK_MIN_C       = 0.6;
-  private static readonly PEAK_MAX_C       = 1.0;
-  /** Constante de cesion de la meseta con cobertura adecuada. */
-  private static readonly COVERAGE_TAU_S   = 12 * 3600;
-
-  private _updateFever(dt: number, severity: number, coverageAdequate: boolean): void {
-    const now = useTimeStore.getState().simulatedElapsed;
-
-    // Cuanto queda de la meseta: la cobertura correcta la va apagando.
-    if (coverageAdequate) this.coveredElapsed += dt;
-    else                  this.coveredElapsed = Math.max(0, this.coveredElapsed - dt);
-
-    const remaining = Math.exp(-this.coveredElapsed / InfectoEngine.COVERAGE_TAU_S);
-    const sev       = Math.max(0, Math.min(1, isFinite(severity) ? severity : 0));
-    const plateau   = InfectoEngine.FEVER_MAX_C * sev * remaining;
-
-    // Programacion del primer pico y de los siguientes.
-    if (this.nextPeakAt === 0) {
-      this.nextPeakAt = now + this._drawPeakInterval();
-    }
-
-    if (this.peakStartedAt === null && now >= this.nextPeakAt) {
-      this.peakStartedAt  = now;
-      this.peakAmplitude  = InfectoEngine.PEAK_MIN_C
-        + rand('misc') * (InfectoEngine.PEAK_MAX_C - InfectoEngine.PEAK_MIN_C);
-      this.nextPeakAt     = now + this._drawPeakInterval();
-    }
-
-    let peak = 0;
-    if (this.peakStartedAt !== null) {
-      const elapsed = now - this.peakStartedAt;
-      if (elapsed >= InfectoEngine.PEAK_DURATION_S || elapsed < 0) {
-        this.peakStartedAt = null;
-      } else {
-        // Coseno elevado: 0 al empezar, maximo a la mitad, 0 al terminar.
-        const frac = elapsed / InfectoEngine.PEAK_DURATION_S;
-        peak = this.peakAmplitude * 0.5 * (1 - Math.cos(2 * Math.PI * frac));
-      }
-    }
-
-    // El pico se apaga junto con la meseta: una infeccion que cede no pica.
-    usePatientStore.getState().setTempOffset(
-      'infeccion', plateau + peak * remaining * (sev > 0 ? 1 : 0));
-  }
-
-  private _drawPeakInterval(): number {
-    return InfectoEngine.PEAK_MIN_S
-      + rand('misc') * (InfectoEngine.PEAK_MAX_S - InfectoEngine.PEAK_MIN_S);
-  }
-
-  /** Grados que la infeccion esta aportando ahora. Lo lee la alarma de fiebre
-   *  y el panel de infectologia. */
-  public getFeverContribution(): number {
-    return usePatientStore.getState().tempOffsets['infeccion'] ?? 0;
   }
 
   // ════════════════════════════════════════════════════════════════════════════
@@ -527,6 +428,12 @@ export class InfectoEngine {
       admissionPathogenId:   this.admissionPathogenId,
       coverageResult:        this._buildCoverageResult(status, pathId),
     };
+  }
+
+  /** Si el tratamiento en curso cubre al patogeno. Lo usa ThermoEngine para
+   *  que la fiebre infecciosa ceda solo cuando el antibiotico es el correcto. */
+  public isCoverageAdequate(): boolean {
+    return this.coverageAdequateNow;
   }
 
   /** Debuff de inotropismo para CardiovascularEngine */

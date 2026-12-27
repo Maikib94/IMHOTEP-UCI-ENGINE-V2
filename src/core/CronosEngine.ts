@@ -11,6 +11,7 @@ import { useGlycemicStore } from '../store/useGlycemicStore';
 import { MicrobiologyEngine } from './MicrobiologyEngine';
 import { InfectoEngine } from './InfectoEngine';
 import { PathologyEngine } from './PathologyEngine';
+import { ThermoEngine }        from './ThermoEngine';
 import { PharmacologyEngine } from './PharmacologyEngine';
 import { CardiovascularEngine } from './CardiovascularEngine';
 import { RespiratoryEngine } from './RespiratoryEngine';
@@ -219,6 +220,9 @@ export class CronosEngine {
     MicrobiologyEngine.getInstance().update(dt);
     InfectoEngine.getInstance().update(dt);               // ← cobertura empírica → debuffs
     PathologyEngine.getInstance().update(dt);
+    // Antes del cardiovascular: publica el aporte de fiebre o hipotermia de la
+    // enfermedad, que el cardiovascular suma a su objetivo en este mismo tick.
+    ThermoEngine.getInstance().update(dt);
     PharmacologyEngine.getInstance().update(dt);
     RenalEngine.getInstance().update(dt);                 // ← drena bloodVolume por diuresis
     RespiratoryEngine.getInstance().update(dt);           // ← escribe pMean

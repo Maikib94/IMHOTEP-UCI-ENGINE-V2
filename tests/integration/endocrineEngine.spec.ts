@@ -11,12 +11,36 @@ import { usePatientStore }      from '../../src/store/usePatientStore';
 import { usePathologyStore }    from '../../src/store/usePathologyStore';
 import { usePharmacologyStore } from '../../src/store/usePharmacologyStore';
 import { EndocrineEngine }      from '../../src/core/EndocrineEngine';
+import { ThermoEngine }         from '../../src/core/ThermoEngine';
 import { ALL_SCENARIOS }        from '../../src/scenarios';
 
 /** Avanza el motor endocrino `seconds` en pasos de 1 s. */
 function run(seconds: number) {
   const eng = EndocrineEngine.getInstance();
   for (let i = 0; i < seconds; i++) eng.update(1);
+}
+
+/** Avanza el motor endocrino y la termorregulacion.
+ *
+ *  Este motor ya no escribe la temperatura. Corria despues del cardiovascular
+ *  y la escribia en absoluto, asi que borraba el canal tempOffsets y con el la
+ *  fiebre de la sepsis en un hiperosmolar septico. Ahora la crisis endocrina
+ *  publica sus grados en ThermoEngine y los suma el cardiovascular, que es el
+ *  dueño de la variable. Por eso lo que se mide aqui es el aporte publicado:
+ *  que ese aporte llegue al monitor lo cubre thermoEngine.spec.ts, que corre
+ *  tambien el cardiovascular. */
+function runConTemperatura(seconds: number) {
+  const endo   = EndocrineEngine.getInstance();
+  const thermo = ThermoEngine.getInstance();
+  for (let i = 0; i < seconds; i++) {
+    endo.update(1);
+    thermo.update(1);
+  }
+}
+
+/** Temperatura a la que lleva el aporte publicado por la crisis. */
+function tempDeLaCrisis(): number {
+  return 37 + (usePatientStore.getState().tempOffsets['patologia'] ?? 0);
 }
 
 function startCrisis(subtype: string, severity = 0.85) {
@@ -30,15 +54,16 @@ function startCrisis(subtype: string, severity = 0.85) {
 beforeEach(() => {
   usePathologyStore.getState().deactivatePathology('endocrine');
   usePharmacologyStore.getState().resetAll();
+  ThermoEngine.getInstance().reset();
 });
 
 describe('Tormenta tiroidea', () => {
   it('lleva al paciente a taquicardia, fiebre y gasto alto', () => {
     startCrisis('tormenta_tiroidea');
-    run(600);
+    runConTemperatura(600);
     const v = usePatientStore.getState().vitals;
     expect(v.heartRate).toBeGreaterThan(130);
-    expect(v.temperature).toBeGreaterThan(39);
+    expect(tempDeLaCrisis()).toBeGreaterThan(39);
     expect(v.cardiacOutput).toBeGreaterThan(6);
     expect(v.svr ?? 1100).toBeLessThan(1000);   // resistencias bajas
   });
@@ -91,23 +116,24 @@ describe('Tormenta tiroidea', () => {
 describe('Coma mixedematoso — el polo opuesto', () => {
   it('lleva a bradicardia, hipotermia e hipoventilación', () => {
     startCrisis('coma_mixedematoso');
-    run(600);
+    runConTemperatura(600);
     const v = usePatientStore.getState().vitals;
     expect(v.heartRate).toBeLessThan(60);
-    expect(v.temperature).toBeLessThan(34);
+    expect(tempDeLaCrisis()).toBeLessThan(34);
     expect(v.respiratoryRate).toBeLessThan(12);
     expect(v.gcs).toBeLessThan(11);
   });
 
   it('los dos polos tiroideos divergen en sentido contrario desde el mismo basal', () => {
     startCrisis('tormenta_tiroidea');
-    run(600);
-    const tormenta = { ...usePatientStore.getState().vitals };
+    runConTemperatura(600);
+    const tormenta = { ...usePatientStore.getState().vitals, temperature: tempDeLaCrisis() };
 
     usePathologyStore.getState().deactivatePathology('endocrine');
+    ThermoEngine.getInstance().reset();
     startCrisis('coma_mixedematoso');
-    run(600);
-    const mixedema = usePatientStore.getState().vitals;
+    runConTemperatura(600);
+    const mixedema = { ...usePatientStore.getState().vitals, temperature: tempDeLaCrisis() };
 
     expect(tormenta.heartRate).toBeGreaterThan(mixedema.heartRate + 60);
     expect(tormenta.temperature).toBeGreaterThan(mixedema.temperature + 5);
