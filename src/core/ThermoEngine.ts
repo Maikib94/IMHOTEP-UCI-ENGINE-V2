@@ -99,6 +99,15 @@ const ADMISSION_RELAX_TAU_S = 2 * H;
  *  proposito, y no que dejo la temperatura por defecto. */
 const DECLARED_MARGIN_C  = 0.3;
 
+// ─── Fiebre de una infeccion adquirida durante la internacion ────────────────
+//   Una complicacion intrahospitalaria hace fiebre aunque el escenario haya
+//   declarado al paciente afebril: la regla de "no inventar fiebre" vale para
+//   lo declarado al ingreso, no para lo que pasa el dia 6.
+//   Ref: Circiumaru B, Intensive Care Med 1999 (fiebre nueva en UCI: la mitad
+//   es infecciosa); Niven DJ, Ann Intern Med 2015.
+const NOSOCOMIAL_MAX_C      = 1.8;      // grados sobre 37 de la meseta a severidad 1
+const NOSOCOMIAL_ONSET_TAU_S = 1.5 * H; // se instala en unas horas, no en minutos
+
 /** Fiebre central: sube hasta su meseta con esta constante, y no cede sola. */
 const CENTRAL_ONSET_TAU_S = 6 * H;
 /** Fiebre inflamatoria del SIRS: dura las primeras 48 h y despues se va. */
@@ -219,6 +228,10 @@ export class ThermoEngine {
 
   private plateauC = 0;
   private peakC = 0;
+  /** Grados sobre 37 que aporta una infeccion adquirida durante la internacion.
+   *  Lo escribe ComplicationsEngine y es independiente de lo declarado. */
+  private nosocomialTargetC = 0;
+  private nosocomialActive = false;
   /** true mientras la temperatura siga por encima del umbral de rearme: hasta
    *  que baje, el pico en curso es el mismo y no se vuelve a avisar. */
   private alertArmed = true;
@@ -246,6 +259,8 @@ export class ThermoEngine {
     this.peakStartedAt = null;
     this.plateauC = 0;
     this.peakC = 0;
+    this.nosocomialTargetC = 0;
+    this.nosocomialActive = false;
     this.coverageFactor = 1;
     this.alertArmed = true;
     this.lastAlertAtS = -Infinity;
@@ -275,10 +290,17 @@ export class ThermoEngine {
 
     const { target, tau } = this._plateauTarget(path);
 
+    // Una infeccion nueva suma su propia meseta a la que venia del ingreso, y
+    // se instala mas rapido que lo que tarda en bajar una punta de ingreso.
+    const objetivo = target + this.nosocomialTargetC;
+    const tauEfectivo = this.nosocomialActive && this.nosocomialTargetC > 0
+      ? Math.min(tau, NOSOCOMIAL_ONSET_TAU_S)
+      : tau;
+
     // La meseta se mueve hacia su objetivo. La punta de ingreso baja despacio,
     // en un par de horas; una crisis endocrina se instala en minutos.
-    const k = 1 - Math.exp(-dt / tau);
-    this.plateauC += (target - this.plateauC) * k;
+    const k = 1 - Math.exp(-dt / tauEfectivo);
+    this.plateauC += (objetivo - this.plateauC) * k;
 
     this.peakC = this._updatePeak();
 
@@ -325,6 +347,33 @@ export class ThermoEngine {
       action:         null,
       resolvedAtSimS: null,
     });
+  }
+
+  /** Avisa de una infeccion que empieza durante la internacion. La llama
+   *  ComplicationsEngine cuando una complicacion infecciosa da la cara.
+   *  El paciente pasa a tener curva infecciosa aunque haya entrado afebril. */
+  public onNewInfection(severity: number): void {
+    const sev = Math.max(0, Math.min(1, isFinite(severity) ? severity : 0));
+    this.nosocomialActive = true;
+    this.nosocomialTargetC = NOSOCOMIAL_MAX_C * (0.45 + 0.55 * sev);
+    // El germen es nuevo: la cobertura que venia no lo cubre, y la fiebre pica
+    // con toda su amplitud hasta que el alumno acierte el antibiotico.
+    this.coveredS = 0;
+    this.coverageFactor = 1;
+    if (this.etiology === 'ninguna' || this.etiology === 'inflamatoria') {
+      this.etiology = 'infecciosa';
+    }
+    this.nextPeakAt = 0;
+    this.peakStartedAt = null;
+    this.alertArmed = true;
+  }
+
+  /** Sigue la severidad de esa infeccion mientras dura. Con 0 la fiebre cede. */
+  public setNosocomialSeverity(severity: number): void {
+    if (!this.nosocomialActive) return;
+    const sev = Math.max(0, Math.min(1, isFinite(severity) ? severity : 0));
+    this.nosocomialTargetC = sev <= 0 ? 0 : NOSOCOMIAL_MAX_C * (0.45 + 0.55 * sev);
+    if (sev <= 0) this.nosocomialActive = false;
   }
 
   public getState(): ThermoState {

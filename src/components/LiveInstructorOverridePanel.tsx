@@ -8,6 +8,7 @@ import { usePathologyStore } from '../store/usePathologyStore';
 import { usePatientStore } from '../store/usePatientStore';
 import type { Vitals } from '../store/usePatientStore';
 import { FluidsCard } from './FluidsCard';
+import { useComplicationsStore, COMPLICATION_CATALOG, COMPLICATION_IDS } from '../store/useComplicationsStore';
 
 const CLASS_HEMORRHAGE_RATES: Record<1 | 2 | 3 | 4, number> = {
   1: 8, 2: 20, 3: 45, 4: 90,
@@ -237,6 +238,14 @@ export const LiveInstructorOverridePanel: React.FC<{
   const traumaTag = hemorrhagicShock.isActive ? `H${hemorrhagicShock.activeClass}` : '';
   const tags = [sepsisTag, ardsTag, traumaTag].filter(Boolean).join('/');
   const tabLabel = tags || 'INSTR';
+
+  // ── Complicaciones (sorteo, tasa y riesgo vigente) ──────────────────────
+  const complicationsEnabled = useComplicationsStore(st => st.enabled);
+  const complicationRate     = useComplicationsStore(st => st.rateMultiplier);
+  const complicationHazards  = useComplicationsStore(st => st.hazardPerDay);
+  const complicationList     = useComplicationsStore(st => st.active);
+  const setComplicationsEnabled = useComplicationsStore(st => st.setEnabled);
+  const setComplicationRate     = useComplicationsStore(st => st.setRateMultiplier);
 
   const tabBtn = (
     <button
@@ -570,6 +579,71 @@ export const LiveInstructorOverridePanel: React.FC<{
             )}
           </div>
         )}
+
+        {/* ── Complicaciones ───────────────────────────────────────────────
+            Un caso de veinte dias comprimido en dos horas de clase necesita
+            mas complicaciones que la vida real: el multiplicador sube las
+            tasas de la literatura sin tocar los factores de riesgo, que
+            siguen dependiendo de lo que haga el alumno. */}
+        <div className="border-t border-white/5 pt-2 flex flex-col gap-1.5">
+          <div className="flex items-center justify-between">
+            <div className="text-slate-500 text-[0.35rem] tracking-[0.08em]">COMPLICACIONES</div>
+            <button
+              type="button"
+              onClick={() => setComplicationsEnabled(!complicationsEnabled)}
+              className={`px-2 py-0.5 rounded-md border font-mono text-[0.5rem] font-black cursor-pointer ${RAISED_SHADOW} ${
+                complicationsEnabled
+                  ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-400'
+                  : 'border-white/10 bg-black/30 text-slate-500'
+              }`}
+            >
+              {complicationsEnabled ? 'SORTEO ACTIVO' : 'SORTEO APAGADO'}
+            </button>
+          </div>
+
+          <div className="flex gap-1">
+            {[0.5, 1, 3, 6].map(mult => (
+              <button
+                key={mult}
+                type="button"
+                onClick={() => setComplicationRate(mult)}
+                className={`flex-1 py-1 rounded-md border font-mono text-[0.5rem] font-black cursor-pointer ${RAISED_SHADOW} ${
+                  Math.abs(complicationRate - mult) < 0.01
+                    ? 'border-amber-400/50 bg-amber-400/10 text-amber-400'
+                    : 'border-white/10 bg-black/30 text-slate-500'
+                }`}
+              >
+                ×{mult}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-1">
+            {COMPLICATION_IDS.map(id => {
+              const riesgo = complicationHazards[id] ?? 0;
+              const curso  = complicationList.find(c => c.id === id && c.phase !== 'resuelta');
+              return (
+                <div
+                  key={id}
+                  className={`px-1.5 py-1 rounded-md border ${
+                    curso ? 'bg-red-500/10 border-red-500/30' : 'bg-black/20 border-white/5'
+                  }`}
+                >
+                  <div className="text-slate-500 text-[0.65rem] tracking-[0.04em]">
+                    {COMPLICATION_CATALOG[id].short}
+                  </div>
+                  <div className={`font-black text-[0.65rem] tracking-[0.04em] ${
+                    curso ? 'text-red-500' : riesgo > 0 ? 'text-amber-500' : 'text-slate-600'
+                  }`}>
+                    {curso
+                      ? `${curso.phase} ${Math.round(curso.severity * 100)}%`
+                      : riesgo > 0 ? `${(riesgo * 100).toFixed(2)}%/día` : 'sin riesgo'}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
 
         <div className="border-t border-white/5 pt-2 flex flex-col gap-1.5">
           <div className="text-slate-500 text-[0.35rem] tracking-[0.08em]">ACCIONES INSTRUCTOR</div>

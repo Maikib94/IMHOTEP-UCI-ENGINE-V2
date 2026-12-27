@@ -40,7 +40,7 @@ function pacienteListo() {
   pat.setVentilatorConnected(true);
   pat.updateVitals({
     paO2: 112, spo2: 97, pH: 7.38, meanArterialPressure: 78, gcs: 14,
-    temperature: 37.2, spo2: 97, heartRate: 88, respiratoryRate: 18,
+    temperature: 37.2, heartRate: 88, respiratoryRate: 18,
   });
   pat.setFiO2(0.40);
   pat.setPeep(5);

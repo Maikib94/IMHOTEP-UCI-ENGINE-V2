@@ -302,6 +302,11 @@ const INITIAL_PNEUMONIA: PneumoniaState       = { isActive: false, severity: 0, 
 
 interface PathologyState {
   sepsis: SepsisState;
+  /** Shunt extra publicado por otro motor (complicaciones), 0 a 0.5.
+   *  PathologyEngine lo suma al shunt que calcula, igual que
+   *  CardiovascularEngine suma los aportes de temperatura. Vale 0 mientras
+   *  nadie lo escriba, asi que no cambia la calibracion de ningun escenario. */
+  extraShuntFraction: number;
   ards: ArdsState;
   hemorrhagicShock: HemorrhagicShockState;
   modifiers: PathologyModifiers;
@@ -322,6 +327,7 @@ interface PathologyState {
   deactivateSepsis: () => void;
   setSepsisSeverity: (v: number) => void;
   setSepsisProgRate: (v: number) => void;
+  setExtraShuntFraction: (v: number) => void;
   setSourceControl: (v: boolean) => void;
   setAdequateAntibiotics: (v: boolean) => void;
   advanceSepsisTime: (dt: number) => void;
@@ -380,6 +386,7 @@ export const usePathologyStore = create<PathologyState>((set) => ({
   setCaseCategory: (c) => set({ caseCategory: normalizeCategory(c as string) }),
 
   sepsis: { ...INITIAL_SEPSIS },
+  extraShuntFraction: 0,
   ards: { ...INITIAL_ARDS },
   hemorrhagicShock: { ...INITIAL_HEMORRHAGIC_SHOCK },
   modifiers: { ...NEUTRAL_MODIFIERS },
@@ -412,6 +419,8 @@ export const usePathologyStore = create<PathologyState>((set) => ({
     set((s) => ({ sepsis: { ...s.sepsis, severity: Math.max(0, Math.min(1, v)) } })),
   setSepsisProgRate: (v) =>
     set((s) => ({ sepsis: { ...s.sepsis, progressionRate: Math.max(0, v) } })),
+  setExtraShuntFraction: (v) =>
+    set({ extraShuntFraction: Math.max(0, Math.min(0.5, isFinite(v) ? v : 0)) }),
   setSourceControl: (v) =>
     set((s) => ({ sepsis: { ...s.sepsis, sourceControlAchieved: v } })),
   setAdequateAntibiotics: (v) =>
@@ -661,6 +670,7 @@ export const usePathologyStore = create<PathologyState>((set) => ({
     set({
       caseCategory: 'general',
       sepsis: { ...INITIAL_SEPSIS },
+  extraShuntFraction: 0,
       ards: { ...INITIAL_ARDS },
       hemorrhagicShock: { ...INITIAL_HEMORRHAGIC_SHOCK },
       modifiers: { ...NEUTRAL_MODIFIERS },

@@ -195,6 +195,16 @@ export class PathologyEngine {
       newModifiers.lungShuntFraction = Math.max(ARDS_SHUNT_MIN, Math.min(ARDS_SHUNT_MAX, baseShunt));
     }
 
+    // ── 4. Shunt extra de una complicacion (consolidacion de una neumonia
+    //      intrahospitalaria, por ejemplo). Vale 0 mientras nadie lo escriba,
+    //      y se suma tambien en el pulmon que no tiene injuria declarada:
+    //      una NAV dessatura a quien no tenia SDRA.
+    const extraShunt = usePathologyStore.getState().extraShuntFraction;
+    if (extraShunt > 0) {
+      const partida = newModifiers.lungShuntFraction || ARDS_SHUNT_MIN;
+      newModifiers.lungShuntFraction = Math.min(ARDS_SHUNT_MAX, partida + extraShunt);
+    }
+
     store.updateModifiers(newModifiers);
   }
 }
