@@ -638,6 +638,23 @@ function sanitizeVentilator(partial: Partial<Ventilator>): Partial<Ventilator> {
   return out;
 }
 
+// Ajustes de fabrica del ventilador. Antes vivian como objeto literal dentro
+// del estado inicial, sin nombre, asi que no habia forma de volver a ellos:
+// setVentilatorSettings() hace merge parcial, de modo que un caso nuevo
+// heredaba FiO2, PEEP, modo y las ultimas presiones medidas del caso anterior.
+// Mismo problema que la PANI que mostraba la tension del paciente anterior.
+const INITIAL_VENTILATOR: Ventilator = {
+  mode: 'VC-AC', o2Support: 'INVASIVE_ARM',
+  fio2: 0.40, vt: 500, peep: 5, setRR: 14,
+  pressureSupport: 10, flowRate: 40, ieRatio: 0.5, pControl: 15,
+  iTime: 1.0, flowPattern: 'SQUARE',
+  isPaused: false,
+  pauseManeuver: 'NONE',
+  fio2Effective: 0.40,
+  pPeak: 0, pPlateau: 0, pMean: 0, autoPEEP: 0, minuteVentilation: 0,
+  measuredCstat: 0, measuredAutoPeepInspPause: 0,
+};
+
 const INITIAL_RESP_DEVICE: RespiratoryDevice = {
   support: 'room_air',
   cannulaFlow: 2,
@@ -894,6 +911,11 @@ interface PatientState {
   setNIBPInflating: (v: boolean) => void;
   captureNIBPSample: (sample: NIBPSample) => void;
   resetProcedures: () => void;
+  /** Ventilador y dispositivo de oxigeno a sus ajustes de fabrica. Hace falta
+   *  porque setVentilatorSettings() y setRespiratorySupport() hacen merge
+   *  parcial: sin esto, un caso sin preset de ventilador arranca con los
+   *  ajustes y las presiones medidas del caso anterior. */
+  resetVentilator: () => void;
 }
 
 export const usePatientStore = create<PatientState>((set) => ({
@@ -926,17 +948,7 @@ export const usePatientStore = create<PatientState>((set) => ({
   instantResults: false,
   labTurnaroundFactor: 1.0,
   isVentilatorConnected: false,
-  ventilator: {
-    mode: 'VC-AC', o2Support: 'INVASIVE_ARM',
-    fio2: 0.40, vt: 500, peep: 5, setRR: 14,
-    pressureSupport: 10, flowRate: 40, ieRatio: 0.5, pControl: 15,
-    iTime: 1.0, flowPattern: 'SQUARE',
-    isPaused: false,
-    pauseManeuver: 'NONE',
-    fio2Effective: 0.40,
-    pPeak: 0, pPlateau: 0, pMean: 0, autoPEEP: 0, minuteVentilation: 0,
-    measuredCstat: 0, measuredAutoPeepInspPause: 0,
-  },
+  ventilator: { ...INITIAL_VENTILATOR },
   respiratoryDevice: { ...INITIAL_RESP_DEVICE },
   labOrders: [],
   dailyLabRequest: null,
@@ -1076,6 +1088,11 @@ export const usePatientStore = create<PatientState>((set) => ({
   captureNIBPSample: (sample) => set((s) => ({
     procedures: { ...s.procedures, nibp: { ...s.procedures.nibp, lastSample: sample, isInflating: false } },
   })),
+
+  resetVentilator: () => set({
+    ventilator: { ...INITIAL_VENTILATOR },
+    respiratoryDevice: { ...INITIAL_RESP_DEVICE },
+  }),
 
   resetProcedures: () => set({ procedures: { ...INITIAL_PROCEDURES, nibp: { ...INITIAL_PROCEDURES.nibp } } }),
 
