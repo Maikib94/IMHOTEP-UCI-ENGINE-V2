@@ -45,6 +45,20 @@ const SV_BASE = 70;
 const SV_MIN = 10;
 const NOISE_INT = 1.0;
 
+// TAU_AIRWAY_S: la presion media y la meseta de la via aerea entran al
+// retorno venoso promediadas sobre varias respiraciones, no ciclo a ciclo.
+// El ventilador publica la Pmean de la ULTIMA respiracion, que con disparos
+// del paciente o dobles disparos alterna entre ~9 y ~17 cmH2O de una
+// respiracion a la siguiente. Leida cruda, cada cambio movia el volumen
+// sistolico un 40 % y la PAM saltaba de 110 a 155 mmHg cada pocos segundos
+// (y de 53 a 200 en el shock septico), y lo que se medía en un instante
+// dependia de en que respiracion caia — de ahi la diuresis que divergia 44 %
+// con el paso de integracion. El retorno venoso integra el ciclo
+// respiratorio: 15 s cubren 3-5 respiraciones a 12-20 rpm.
+// Ref: Jardin F et al., Chest 1985 (efecto de la presion media sobre el GC);
+//      Pinsky MR, Crit Care 2005 (interaccion corazon-pulmon).
+const TAU_AIRWAY_S = 15;
+
 // ─── CONSTANTES RESPIRATORIAS (fallback, si vitals aún no publicados) ─────
 const LUNG_COMPLIANCE_DEFAULT = 50;
 const PAW_ITT_RATIO = 0.33;
@@ -176,6 +190,11 @@ export class CardiovascularEngine {
   // evita llamar Math.exp() en cada tick (C1.7-fix commit 1).
   private lastDt: number = -1;
   private hrDriftFactorCached: number = 0;
+  private airwayFactorCached: number = 0;
+
+  /** Pmean y Pplat promediadas en el tiempo (ver TAU_AIRWAY_S). */
+  private pmeanSmoothed: number = NaN;
+  private pplatSmoothed: number = NaN;
 
   private constructor() { }
 
@@ -195,6 +214,9 @@ export class CardiovascularEngine {
     this.recoveryElapsed = 0;
     this.lastDt = -1;
     this.hrDriftFactorCached = 0;
+    this.airwayFactorCached = 0;
+    this.pmeanSmoothed = NaN;
+    this.pplatSmoothed = NaN;
   }
 
   public updateHemodynamics(dt: number): void {
@@ -268,8 +290,23 @@ export class CardiovascularEngine {
     // Fórmula: SV_adj = SV_base × (1 − k × max(0, pMean − 5))
     //          k = 0.025  (Jardin ICM 1992; Schmitt AJRCCM 2001)
     const peep = vent.peep;
-    const pmean = vent.pMean > 0 ? vent.pMean : (v.meanAirwayPressure ?? peep);
-    const pplat = v.pplat || (peep + (vent.vt / LUNG_COMPLIANCE_DEFAULT) * PAW_ITT_RATIO);
+    const pmeanBreath = vent.pMean > 0 ? vent.pMean : (v.meanAirwayPressure ?? peep);
+    const pplatBreath = v.pplat || (peep + (vent.vt / LUNG_COMPLIANCE_DEFAULT) * PAW_ITT_RATIO);
+    if (dt !== this.lastDt) {
+      this.lastDt = dt;
+      this.hrDriftFactorCached = 1 - Math.exp(-dt / TAU_HR_S);
+      this.airwayFactorCached  = 1 - Math.exp(-dt / TAU_AIRWAY_S);
+    }
+    // Primer tick (o tras reset): se adopta el valor de la respiracion, sin
+    // rampa desde cero.
+    this.pmeanSmoothed = isFinite(this.pmeanSmoothed)
+      ? this.pmeanSmoothed + (pmeanBreath - this.pmeanSmoothed) * this.airwayFactorCached
+      : pmeanBreath;
+    this.pplatSmoothed = isFinite(this.pplatSmoothed)
+      ? this.pplatSmoothed + (pplatBreath - this.pplatSmoothed) * this.airwayFactorCached
+      : pplatBreath;
+    const pmean = this.pmeanSmoothed;
+    const pplat = this.pplatSmoothed;
 
     // Ppl promedio (estimación por fracción E_cw/E_tot)
     //   Paciente paralizado sin SDRA: ratio ≈ 0.7
@@ -437,10 +474,7 @@ export class CardiovascularEngine {
     // ─── DERIVA CONTINUA (dt-invariante) ───────────────────────────────────
     //   La homeostasis cronotropa es un proceso continuo, no un evento.
     //   Forma exponencial exacta: inmune al valor de dt (C1.7-fix commit 1).
-    if (dt !== this.lastDt) {
-      this.lastDt = dt;
-      this.hrDriftFactorCached = 1 - Math.exp(-dt / TAU_HR_S);
-    }
+    //   (hrDriftFactorCached se recalcula arriba, junto con el de la via aerea.)
     //   La deriva opera sobre hrClean, la frecuencia del PACIENTE. Si otro
     //   motor (endocrino, por ejemplo) o el carguero de escenarios escribio
     //   la frecuencia desde fuera, se adopta ese valor como nueva base: el

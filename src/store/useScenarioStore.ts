@@ -281,6 +281,10 @@ export const useScenarioStore = create<ScenarioStoreState>((set, get) => ({
       // Sin esto, el caso nuevo abre con los analisis del caso anterior en la
       // tabla y con su pedido del control diario a medio contestar.
       patient.clearLabOrders();
+      // Y el ventilador: setVentilatorSettings() es un merge parcial, asi que
+      // un caso sin preset heredaba FiO2, PEEP, modo y las ultimas presiones
+      // medidas del caso anterior, que ademas entran al retorno venoso.
+      patient.resetVentilator();
       patient.resetWeaning();
     useComplicationsStore.getState().resetComplications();
       patient.setBloodVolume(scenario.initialBloodVolumeMl ?? 5000);

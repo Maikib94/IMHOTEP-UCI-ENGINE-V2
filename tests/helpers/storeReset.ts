@@ -37,6 +37,11 @@ export function resetAllStores(): void {
   pat.setProcedure('crrt', false);
   pat.setProcedure('urinaryCatheter', true);
   pat.setVentilatorConnected(false);
+  // Ajustes y presiones medidas del ventilador: sin esto, una corrida que
+  // conecta el ARM deja FiO2, PEEP y Pmean para la siguiente, y la Pmean
+  // entra al retorno venoso. Era la fuga que hacia que la prueba de TAU_HR
+  // midiera 11 s dentro del archivo y 18 s corrida sola.
+  pat.resetVentilator();
   // C6 commit 1 — labOrders no se limpiaba entre tests (gap real de
   // aislamiento: ordenes 'urgente' pendientes de un test contaminaban el
   // conteo de saturacion del siguiente). instantResults/labTurnaroundFactor

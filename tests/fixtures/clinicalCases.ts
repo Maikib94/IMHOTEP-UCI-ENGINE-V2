@@ -55,8 +55,15 @@ export function applyUrosepsisESBL(): void {
  *  regimen lento (t½=2h, AcidBaseEngine) en vez del rapido (t½=0.5h) que
  *  se dispara cuando un vasopresor normaliza DO2.
  *
- *  bloodVolume calibrado a 2330 mL (53% de perdida — shock hemorragico
- *  clase IV) tras barrido empirico. Recalibrado de 2500 a 2330 al corregir
+ *  bloodVolume calibrado a 2290 mL (54% de perdida — shock hemorragico
+ *  clase IV) tras barrido empirico. Recalibrado de 2330 a 2290 al promediar
+ *  en el tiempo la presion de via aerea que entra al retorno venoso
+ *  (CardiovascularEngine, TAU_AIRWAY_S): al dejar de leer la Pmean de la
+ *  ultima respiracion, el volumen sistolico medio sube un poco, con el DO2
+ *  cruzaba el umbral critico y el lactato se aclaraba a 4.37 en 30 min.
+ *  Barrido a 1800 s con la version promediada: 2200, 2250 y 2290 sobreviven
+ *  con lactato 5.44, 5.40 y 5.37; se elige 2290, el mas cercano al valor
+ *  anterior. Antes se habia recalibrado de 2500 a 2330 al corregir
  *  el drive respiratorio: al responder a la acidemia y a la hipoxemia, el
  *  paciente ventila mucho mejor (paO2 71 -> 91 mmHg), sube el CaO2 y con el
  *  DO2 cruzaba el umbral critico, con lo que el lactato se aclaraba y el
@@ -100,7 +107,7 @@ export function applySustainedLacticAcidosis(): void {
     paO2: 48, paCO2: 34, pH: 7.30, hco3: 20,
     lactate: 6.0, temperature: 38.2, weight: 70,
   });
-  usePatientStore.getState().setBloodVolume(2330);
+  usePatientStore.getState().setBloodVolume(2290);
   usePathologyStore.getState().setCaseCategory('infecto');
   usePathologyStore.getState().activatePathology('sepsis', null, 0.7);
   // SIN infusiones vasoactivas — es la condicion clave del fixture.
